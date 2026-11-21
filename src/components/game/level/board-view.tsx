@@ -1,25 +1,29 @@
 import type { ReactNode } from 'react';
-import { View } from 'react-native';
+import { Image, View } from 'react-native';
 
 import type { LevelDef, ParsedLevel } from '../../../game/engine';
+import { type WorldTheme, getTheme } from '../../../data/world-themes';
+import { AnimalIcon } from './animal-icon';
 
 type Props = {
   level: LevelDef;
   parsed: ParsedLevel;
   cell: number;
-  collected: number[]; // 已收集的寶石編號
+  collected: number[]; // 已收集的寶石（香蕉、小珍珠）編號
+  theme?: WorldTheme; // 這一區的外觀；沒給就用第 1 區
   children?: ReactNode; // 角色
 };
 
-const FLOOR_A = '#A6DF72';
-const FLOOR_B = '#97D464';
-
-// 棋盤：地面、石頭、寶石、旗子都由程式畫出來，之後可以換成你的素材。
-export function BoardView({ level, parsed, cell, collected, children }: Props) {
+// 棋盤：地面、障礙、小溪、動物、收集物、旗子都由程式畫出來。
+// 外觀（顏色、石頭或灌木、寶石或香蕉、圖片）由 src/data/world-themes.ts 的主題決定，換圖片請改那個檔案。
+export function BoardView({ level, parsed, cell, collected, theme = getTheme('01'), children }: Props) {
   const cells: ReactNode[] = [];
+  const img = theme.images;
 
   for (let r = 0; r < level.rows; r++) {
     for (let c = 0; c < level.cols; c++) {
+      const even = (r + c) % 2 === 0;
+      const floorImage = even ? img.floorA : (img.floorB ?? img.floorA);
       cells.push(
         <View
           key={`${r}-${c}`}
@@ -29,11 +33,13 @@ export function BoardView({ level, parsed, cell, collected, children }: Props) {
             top: r * cell,
             width: cell,
             height: cell,
-            backgroundColor: (r + c) % 2 === 0 ? FLOOR_A : FLOOR_B,
+            backgroundColor: even ? theme.floorA : theme.floorB,
             alignItems: 'center',
             justifyContent: 'center',
           }}>
-          {parsed.rocks[r][c] && <Rock cell={cell} />}
+          {floorImage && <Image source={floorImage} style={{ position: 'absolute', width: cell, height: cell }} />}
+          {parsed.rocks[r][c] && <Obstacle cell={cell} theme={theme} />}
+          {parsed.water[r][c] && <Water cell={cell} theme={theme} />}
         </View>,
       );
     }
@@ -51,9 +57,12 @@ export function BoardView({ level, parsed, cell, collected, children }: Props) {
       {cells}
 
       <Marker cell={cell} pos={parsed.start} />
-      <Flag cell={cell} row={parsed.goal.row} col={parsed.goal.col} />
+      <Flag cell={cell} row={parsed.goal.row} col={parsed.goal.col} theme={theme} />
+      {parsed.animals.map((a) => (
+        <Animal key={`${a.animal}-${a.row}-${a.col}`} cell={cell} row={a.row} col={a.col} animal={a.animal} />
+      ))}
       {parsed.gems.map((g, i) =>
-        collected.includes(i) ? null : <Gem key={i} cell={cell} row={g.row} col={g.col} />,
+        collected.includes(i) ? null : <Collectible key={i} cell={cell} row={g.row} col={g.col} theme={theme} />,
       )}
 
       {children}
@@ -68,11 +77,21 @@ export function BoardView({ level, parsed, cell, collected, children }: Props) {
           bottom: 0,
           borderRadius: radius,
           borderWidth: 4,
-          borderColor: 'rgba(255,255,255,0.95)',
+          borderColor: theme.border,
         }}
       />
     </View>
   );
+}
+
+// 障礙：石頭或灌木（由主題決定）
+function Obstacle({ cell, theme }: { cell: number; theme: WorldTheme }) {
+  if (theme.images.obstacle) {
+    return <Image source={theme.images.obstacle} style={{ width: cell * 0.92, height: cell * 0.92 }} resizeMode="contain" />;
+  }
+  if (theme.obstacle === 'bush') return <Bush cell={cell} />;
+  if (theme.obstacle === 'coral') return <Coral cell={cell} />;
+  return <Rock cell={cell} />;
 }
 
 function Rock({ cell }: { cell: number }) {
@@ -101,6 +120,87 @@ function Rock({ cell }: { cell: number }) {
   );
 }
 
+// 灌木：三團深綠色的圓，加上幾個小花點
+function Bush({ cell }: { cell: number }) {
+  const s = cell * 0.9;
+  const puff = (left: number, top: number, d: number, color: string, key: string) => (
+    <View key={key} style={{ position: 'absolute', left: left * s, top: top * s, width: d * s, height: d * s, borderRadius: (d * s) / 2, backgroundColor: color }} />
+  );
+  return (
+    <View style={{ width: s, height: s }}>
+      <View style={{ position: 'absolute', left: s * 0.08, top: s * 0.78, width: s * 0.84, height: s * 0.14, borderRadius: s * 0.07, backgroundColor: 'rgba(0,0,0,0.18)' }} />
+      {puff(0.04, 0.34, 0.48, '#2F9E44', 'a')}
+      {puff(0.48, 0.34, 0.48, '#2F9E44', 'b')}
+      {puff(0.22, 0.1, 0.56, '#3DB554', 'c')}
+      {puff(0.3, 0.18, 0.18, '#7BE08F', 'h')}
+      {puff(0.62, 0.5, 0.1, '#FF8FB1', 'f1')}
+      {puff(0.2, 0.55, 0.1, '#FFE066', 'f2')}
+    </View>
+  );
+}
+
+// 珊瑚（第 3 區）：一根粗樹幹分出三根枝，粉紅與橘色，底下有一小塊礁石和影子
+function Coral({ cell }: { cell: number }) {
+  const s = cell * 0.9;
+  const bar = (cx: number, cy: number, w: number, h: number, color: string, key: string, rotate = '0deg') => (
+    <View
+      key={key}
+      style={{
+        position: 'absolute',
+        left: (cx - w / 2) * s,
+        top: (cy - h / 2) * s,
+        width: w * s,
+        height: h * s,
+        borderRadius: (Math.min(w, h) * s) / 2,
+        backgroundColor: color,
+        transform: [{ rotate }],
+      }}
+    />
+  );
+  return (
+    <View style={{ width: s, height: s }}>
+      <View style={{ position: 'absolute', left: s * 0.1, top: s * 0.82, width: s * 0.8, height: s * 0.12, borderRadius: s * 0.06, backgroundColor: 'rgba(0,0,0,0.18)' }} />
+      {bar(0.5, 0.82, 0.62, 0.16, '#8E8FA8', 'base')}
+      {bar(0.5, 0.52, 0.18, 0.6, '#FF6F7F', 'trunk')}
+      {bar(0.3, 0.38, 0.15, 0.42, '#FF8C6B', 'left', '-28deg')}
+      {bar(0.7, 0.38, 0.15, 0.42, '#FF8C6B', 'right', '28deg')}
+      {bar(0.5, 0.2, 0.15, 0.3, '#FFA3B5', 'top')}
+      {bar(0.2, 0.18, 0.1, 0.1, '#FFD6DE', 'tipL')}
+      {bar(0.8, 0.18, 0.1, 0.1, '#FFD6DE', 'tipR')}
+      {bar(0.5, 0.06, 0.1, 0.1, '#FFD6DE', 'tipT')}
+    </View>
+  );
+}
+
+// 小溪：藍色格子加上淡色水波紋
+function Water({ cell, theme }: { cell: number; theme: WorldTheme }) {
+  if (theme.images.water) {
+    return <Image source={theme.images.water} style={{ position: 'absolute', width: cell, height: cell }} />;
+  }
+  const wave = (top: number, left: number, w: number, key: string) => (
+    <View key={key} style={{ position: 'absolute', left: left * cell, top: top * cell, width: w * cell, height: cell * 0.07, borderRadius: cell * 0.035, backgroundColor: theme.waterLight }} />
+  );
+  return (
+    <View style={{ position: 'absolute', left: 0, top: 0, width: cell, height: cell, backgroundColor: theme.water }}>
+      {wave(0.25, 0.12, 0.4, 'w1')}
+      {wave(0.5, 0.45, 0.4, 'w2')}
+      {wave(0.75, 0.15, 0.35, 'w3')}
+    </View>
+  );
+}
+
+// 動物：站在格子上，下面有一圈影子。動物和石頭一樣不能走進去。
+function Animal({ cell, row, col, animal }: { cell: number; row: number; col: number; animal: Parameters<typeof AnimalIcon>[0]['animal'] }) {
+  return (
+    <View
+      pointerEvents="none"
+      style={{ position: 'absolute', left: col * cell, top: row * cell, width: cell, height: cell, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ position: 'absolute', left: cell * 0.18, top: cell * 0.76, width: cell * 0.64, height: cell * 0.14, borderRadius: cell * 0.07, backgroundColor: 'rgba(0,0,0,0.2)' }} />
+      <AnimalIcon animal={animal} size={cell * 0.86} />
+    </View>
+  );
+}
+
 function Marker({ cell, pos }: { cell: number; pos: { row: number; col: number } }) {
   const s = cell * 0.78;
   return (
@@ -120,61 +220,126 @@ function Marker({ cell, pos }: { cell: number; pos: { row: number; col: number }
   );
 }
 
-function Gem({ cell, row, col }: { cell: number; row: number; col: number }) {
-  const s = cell * 0.34;
+// 收集物：寶石、香蕉或小珍珠（由主題決定）
+function Collectible({ cell, row, col, theme }: { cell: number; row: number; col: number; theme: WorldTheme }) {
   return (
     <View
       pointerEvents="none"
       style={{ position: 'absolute', left: col * cell, top: row * cell, width: cell, height: cell, alignItems: 'center', justifyContent: 'center' }}>
-      <View
-        style={{
-          width: s,
-          height: s,
-          backgroundColor: '#4DD9F5',
-          borderWidth: Math.max(2, cell * 0.05),
-          borderColor: '#FFFFFF',
-          borderRadius: s * 0.15,
-          transform: [{ rotate: '45deg' }],
-        }}
-      />
+      {theme.images.collectible ? (
+        <Image source={theme.images.collectible} style={{ width: cell * 0.62, height: cell * 0.62 }} resizeMode="contain" />
+      ) : theme.collectible === 'banana' ? (
+        <Banana cell={cell} />
+      ) : theme.collectible === 'pearl' ? (
+        <Pearl cell={cell} />
+      ) : (
+        <Gem cell={cell} />
+      )}
     </View>
   );
 }
 
-function Flag({ cell, row, col }: { cell: number; row: number; col: number }) {
+// 小珍珠（第 3 區）：乳白色圓球，外面一圈淡淡的光，左上角有一點反光
+function Pearl({ cell }: { cell: number }) {
+  const s = cell * 0.4;
+  const glow = s * 1.5;
+  return (
+    <View style={{ width: glow, height: glow, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ position: 'absolute', width: glow, height: glow, borderRadius: glow / 2, backgroundColor: 'rgba(255,255,255,0.45)' }} />
+      <View
+        style={{
+          width: s,
+          height: s,
+          borderRadius: s / 2,
+          backgroundColor: '#FFF4FA',
+          borderWidth: Math.max(2, cell * 0.04),
+          borderColor: '#E7B8DA',
+        }}
+      />
+      <View style={{ position: 'absolute', left: glow / 2 - s * 0.3, top: glow / 2 - s * 0.34, width: s * 0.22, height: s * 0.22, borderRadius: s * 0.11, backgroundColor: '#FFFFFF' }} />
+    </View>
+  );
+}
+
+function Gem({ cell }: { cell: number }) {
+  const s = cell * 0.34;
+  return (
+    <View
+      style={{
+        width: s,
+        height: s,
+        backgroundColor: '#4DD9F5',
+        borderWidth: Math.max(2, cell * 0.05),
+        borderColor: '#FFFFFF',
+        borderRadius: s * 0.15,
+        transform: [{ rotate: '45deg' }],
+      }}
+    />
+  );
+}
+
+// 香蕉：一條彎彎的黃色長條，兩端有深色的蒂頭
+function Banana({ cell }: { cell: number }) {
+  const w = cell * 0.56;
+  const h = cell * 0.24;
+  return (
+    <View style={{ width: w, height: w, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-35deg' }] }}>
+      <View
+        style={{
+          width: w,
+          height: h,
+          borderRadius: h / 2,
+          backgroundColor: '#FFE135',
+          borderWidth: Math.max(2, cell * 0.035),
+          borderColor: '#C79A00',
+        }}
+      />
+      <View style={{ position: 'absolute', left: 0, top: w / 2 - cell * 0.05, width: cell * 0.07, height: cell * 0.1, borderRadius: cell * 0.03, backgroundColor: '#6B4A12' }} />
+      <View style={{ position: 'absolute', right: 0, top: w / 2 - cell * 0.04, width: cell * 0.06, height: cell * 0.08, borderRadius: cell * 0.03, backgroundColor: '#6B4A12' }} />
+    </View>
+  );
+}
+
+function Flag({ cell, row, col, theme }: { cell: number; row: number; col: number; theme: WorldTheme }) {
   const poleW = Math.max(3, cell * 0.07);
   const poleH = cell * 0.58;
   return (
     <View
       pointerEvents="none"
       style={{ position: 'absolute', left: col * cell, top: row * cell, width: cell, height: cell }}>
-      <View
-        style={{
-          position: 'absolute',
-          left: cell * 0.3,
-          top: cell * 0.76,
-          width: cell * 0.4,
-          height: cell * 0.12,
-          borderRadius: cell * 0.06,
-          backgroundColor: 'rgba(0,0,0,0.22)',
-        }}
-      />
-      <View style={{ position: 'absolute', left: cell * 0.38, top: cell * 0.2, width: poleW, height: poleH, backgroundColor: '#7A4318' }} />
-      <View
-        style={{
-          position: 'absolute',
-          left: cell * 0.38 + poleW,
-          top: cell * 0.2,
-          width: 0,
-          height: 0,
-          borderTopWidth: cell * 0.14,
-          borderBottomWidth: cell * 0.14,
-          borderLeftWidth: cell * 0.3,
-          borderTopColor: 'transparent',
-          borderBottomColor: 'transparent',
-          borderLeftColor: '#FF4D4D',
-        }}
-      />
+      {theme.images.goal ? (
+        <Image source={theme.images.goal} style={{ width: cell, height: cell }} resizeMode="contain" />
+      ) : (
+        <>
+          <View
+            style={{
+              position: 'absolute',
+              left: cell * 0.3,
+              top: cell * 0.76,
+              width: cell * 0.4,
+              height: cell * 0.12,
+              borderRadius: cell * 0.06,
+              backgroundColor: 'rgba(0,0,0,0.22)',
+            }}
+          />
+          <View style={{ position: 'absolute', left: cell * 0.38, top: cell * 0.2, width: poleW, height: poleH, backgroundColor: '#7A4318' }} />
+          <View
+            style={{
+              position: 'absolute',
+              left: cell * 0.38 + poleW,
+              top: cell * 0.2,
+              width: 0,
+              height: 0,
+              borderTopWidth: cell * 0.14,
+              borderBottomWidth: cell * 0.14,
+              borderLeftWidth: cell * 0.3,
+              borderTopColor: 'transparent',
+              borderBottomColor: 'transparent',
+              borderLeftColor: '#FF4D4D',
+            }}
+          />
+        </>
+      )}
     </View>
   );
 }

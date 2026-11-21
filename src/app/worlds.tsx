@@ -16,7 +16,8 @@ import { Text } from '../components/game/app-text';
 import { BackIconButton } from '../components/game/back-icon-button';
 import { ChevronButton } from '../components/game/chevron-button';
 import { ZONE_RATIO, ZoneCard } from '../components/game/zone-card';
-import { STARS_PER_WORLD, isWorldUnlocked, worlds } from '../data/worlds';
+import { starsOfWorld } from '../data/level-defs';
+import { isWorldUnlocked, worlds } from '../data/worlds';
 import { strings } from '../i18n';
 import { loadUnlockedWorldCount, loadWorldStars } from '../storage/progress-storage';
 import { candy } from '../theme/candy';
@@ -166,7 +167,7 @@ export default function WorldsScreen() {
             unlocked={isWorldUnlocked(w.index, unlockedCount)}
             current={w.index === unlockedCount - 1}
             stars={stars[w.index] ?? 0}
-            total={STARS_PER_WORLD}
+            total={starsOfWorld(w.id)}
             label={strings.worlds.itemPrefix}
             onPress={() => onPressWorld(w.index)}
           />

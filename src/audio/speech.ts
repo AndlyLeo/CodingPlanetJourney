@@ -38,9 +38,9 @@ type SpeechModule = {
 // 這是把系統語音的音調拉高，不是真正的卡通角色配音。
 const VOICE_STYLES = [
   { pitch: 1.0, rate: 0.85 }, // 標準
-  { pitch: 1.3, rate: 0.9 }, // 可愛
-  { pitch: 1.6, rate: 0.95 }, // 卡通
-  { pitch: 1.9, rate: 1.0 }, // 小精靈
+  { pitch: 1.2, rate: 0.9 }, // 可愛
+  { pitch: 1.5, rate: 0.95 }, // 卡通
+  { pitch: 1.8, rate: 1.1 }, // 小精靈
 ];
 
 let cached: SpeechModule | null | undefined;
@@ -80,12 +80,16 @@ export async function listVoices(): Promise<Voice[]> {
   return voicesCache;
 }
 
-// 實際使用的聲音：使用者選的；沒選（自動）時，如果有品質較好的就用它，否則交給系統預設
+// 沒有手動選擇聲音時，預設使用清單中的第幾個（從 1 開始，順序與設定頁「聲音」按鈕顯示的 n/總數相同）。
+// 清單少於這個數量的裝置，會改用品質較好的聲音，再不行就交給系統預設。
+const DEFAULT_VOICE_NUMBER = 7;
+
+// 實際使用的聲音：使用者選的；沒選（預設）時使用上面指定的那一個
 async function pickVoiceId(): Promise<string | undefined> {
   const voices = await listVoices();
   const chosen = await loadVoiceId();
   if (chosen && voices.some((v) => v.identifier === chosen)) return chosen;
-  return voices.find((v) => v.quality === 'Enhanced')?.identifier;
+  return voices[DEFAULT_VOICE_NUMBER - 1]?.identifier ?? voices.find((v) => v.quality === 'Enhanced')?.identifier;
 }
 
 // ---------- 唸出文字 ----------

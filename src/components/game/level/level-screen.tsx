@@ -18,11 +18,18 @@ import { Text } from '../app-text';
 import { speak, stopSpeaking } from '../../../audio/speech';
 import { playSfx } from '../../../audio/sound';
 import { characters } from '../../../data/characters';
+import { levelCountOf } from '../../../data/level-defs';
+import { getTheme } from '../../../data/world-themes';
 import {
+  type Animal,
   type Command,
+  type FailInfo,
   type LevelDef,
   type Outcome,
+  REPEAT_CHOICES,
+  initialTimes,
   parseLevel,
+  presetTargets,
   presetValues,
   simulate,
   starsFor,
@@ -36,6 +43,7 @@ import { candy } from '../../../theme/candy';
 import { BackIconButton } from '../back-icon-button';
 import { CandyButton } from '../candy-button';
 import { OutlinedStar } from '../outlined-star';
+import { AnimalIcon } from './animal-icon';
 import { BoardView } from './board-view';
 import { CommandBlock } from './command-block';
 import { HeroView } from './hero-view';
@@ -43,19 +51,44 @@ import { PaletteBlock } from './palette-block';
 import { SpeakerIcon } from './speaker-icon';
 import { ProgramView } from './program-view';
 
-const background = require('../../../../assets/images/worlds/world-select-bg.png');
+const background: any = require('../../../../assets/images/worlds/world-select-bg.png');
 const bgSize = Image.resolveAssetSource(background);
 
 const MARGIN = 12;
 const STEP_MS = 420; // 角色走一格的時間
 const TURN_MS = 320; // 轉彎的停留時間
 const FAIL_MS = 1500; // 失敗提示顯示的時間
-const MAX_LEVEL = 12;
 
 type Phase = 'edit' | 'running' | 'won';
 type Rect = { x: number; y: number; w: number; h: number };
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+// 各區關卡的文字（標題、故事、提示、過關後的一句話）與動物對話，依區域編號讀取
+type LevelText = { title: string; story: string; hint: string; win?: string };
+type Dialogue = Partial<Record<Animal, string>>;
+const levelTextOf = (worldId: string, level: number): LevelText | undefined =>
+  (strings.worldLevels as unknown as Record<string, readonly LevelText[] | undefined>)[worldId]?.[level - 1];
+const dialogueOf = (worldId: string, level: number, animal: Animal): string =>
+  (strings.worldDialogues as unknown as Record<string, readonly Dialogue[] | undefined>)[worldId]?.[level - 1]?.[animal] ?? '';
+
+// 失敗提示：說話相關的提示要帶入動物名稱
+function failMessage(outcome: Exclude<Outcome, 'win'>, info?: FailInfo): string {
+  const f = strings.game.fail;
+  const name = (a?: Animal) => (a ? strings.animals[a] : '');
+  switch (outcome) {
+    case 'talkNear':
+      return f.talkNear(name(info?.target));
+    case 'talkFace':
+      return f.talkFace(name(info?.target));
+    case 'talkWho':
+      return f.talkWho(name(info?.target), name(info?.actual));
+    case 'talkOrder':
+      return f.talkOrder(name(info?.expected));
+    default:
+      return f[outcome];
+  }
+}
 
 export function LevelScreen({ worldId, level, def }: { worldId: string; level: number; def: LevelDef }) {
   const router = useRouter();
@@ -64,8 +97,17 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
   const { width: W, height: H } = useWindowDimensions();
 
   const parsed = useMemo(() => parseLevel(def), [def]);
-  const text = strings.worldLevels[worldId as '01']?.[level - 1];
+  const text = levelTextOf(worldId, level);
   const storyLine = text ? `${strings.game.levelLabel(level)}，${text.title}。${text.story}` : '';
+  const theme = useMemo(() => getTheme(worldId), [worldId]);
+  const maxLevel = levelCountOf(worldId); // 這一區的關卡數（第 1、2 區 12 關，第 3 區 10 關）
+  // 玩法說明：這一關有用到的新功能，才多顯示對應的一行
+  const howToLines: string[] = [
+    ...strings.game.howTo,
+    ...(def.allowed.includes('talk') ? [strings.game.howToTalk] : []),
+    ...(def.layout.some((n) => n.type === 'repeat' && n.choose) ? [strings.game.howToRepeat] : []),
+    ...(def.layout.some((n) => n.type === 'until') ? [strings.game.howToUntil] : []),
+  ];
 
   const [values, setValues] = useState<(Command | null)[]>(() => presetValues(def));
   const [phase, setPhase] = useState<Phase>('edit');
@@ -81,6 +123,10 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
   const [hintUsed, setHintUsed] = useState(false);
   const [earnedStars, setEarnedStars] = useState(0);
   const [dragging, setDragging] = useState<Command | null>(null);
+  const [targets, setTargets] = useState<(Animal | null)[]>(() => presetTargets(def)); // 每個空格選的說話對象
+  const [times, setTimes] = useState<number[]>(() => initialTimes(def.layout)); // 每個「重複」區塊選的次數
+  const [speech, setSpeech] = useState<{ animal: Animal; text: string } | null>(null); // 動物正在說的話
+  const [pickSlot, setPickSlot] = useState<number | null>(null); // 正在為哪個說話方塊選對象
 
   const mountedRef = useRef(true);
   const phaseRef = useRef<Phase>('edit');
@@ -118,7 +164,7 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
       if (!seen) {
         setHintOpen(true);
         markHowToSeen();
-        speak(`${storyLine} ${strings.game.howTo.join(' ')}`);
+        speak(`${storyLine} ${howToLines.join(' ')}`);
       } else {
         speak(storyLine);
       }
@@ -173,6 +219,42 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
       return next;
     });
     playSfx('drop');
+    // 放進說話方塊：只有一個對象就直接選好；有多個對象就跳出選單讓小朋友選
+    const options = def.talkOptions ?? [];
+    setTargets((prev) => {
+      const next = [...prev];
+      next[index] = cmd === 'talk' && options.length === 1 ? options[0] : null;
+      return next;
+    });
+    if (cmd === 'talk' && options.length > 1) setPickSlot(index);
+  };
+
+  const pickTarget = (animal: Animal) => {
+    if (pickSlot === null) return;
+    const index = pickSlot;
+    setTargets((prev) => {
+      const next = [...prev];
+      next[index] = animal;
+      return next;
+    });
+    setPickSlot(null);
+    playSfx('tap');
+  };
+
+  const openPicker = (index: number) => {
+    if (phaseRef.current !== 'edit') return;
+    if ((def.talkOptions?.length ?? 0) > 1) setPickSlot(index);
+  };
+
+  const cycleTimes = (repeatIndex: number) => {
+    if (phaseRef.current !== 'edit') return;
+    setTimes((prev) => {
+      const next = [...prev];
+      const at = REPEAT_CHOICES.indexOf(next[repeatIndex]);
+      next[repeatIndex] = REPEAT_CHOICES[(at + 1) % REPEAT_CHOICES.length];
+      return next;
+    });
+    playSfx('tap');
   };
 
   const onDragStart = (cmd: Command, pageX: number, pageY: number) => {
@@ -222,6 +304,11 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
       next[index] = null;
       return next;
     });
+    setTargets((prev) => {
+      const next = [...prev];
+      next[index] = null;
+      return next;
+    });
     playSfx('tap');
   };
 
@@ -242,16 +329,17 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
       Animated.sequence([t(cell * 0.12), t(-cell * 0.12), t(cell * 0.08), t(0)]).start(() => resolve());
     });
 
-  const showNotice = async (outcome: Exclude<Outcome, 'win'>) => {
-    setNotice(strings.game.fail[outcome]);
-    speak(strings.game.fail[outcome]);
+  const showNotice = async (outcome: Exclude<Outcome, 'win'>, info?: FailInfo) => {
+    const message = failMessage(outcome, info);
+    setNotice(message);
+    speak(message);
     await sleep(FAIL_MS);
     if (mountedRef.current) setNotice(null);
   };
 
   const run = async () => {
     if (phaseRef.current !== 'edit') return;
-    const sim = simulate(def, values, parsed);
+    const sim = simulate(def, values, parsed, { targets, times });
     if (sim.outcome === 'empty') {
       showNotice('empty');
       return;
@@ -284,6 +372,21 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
           gemCount = f.collected.length;
           playSfx('gem');
         }
+      } else if (f.cmd === 'talk') {
+        if (f.failed) {
+          playSfx('bump');
+          await shakeHero();
+          break;
+        }
+        if (f.talked) {
+          // 動物回話：顯示對話框並唸出來，唸完再繼續下一步
+          const line = dialogueOf(worldId, level, f.talked);
+          setSpeech({ animal: f.talked, text: line });
+          playSfx('tap');
+          if (line) speak(line);
+          await sleep(Math.max(1600, line.length * 300));
+          if (mountedRef.current) setSpeech(null);
+        }
       } else {
         await sleep(TURN_MS);
       }
@@ -302,13 +405,13 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
       }
       if (!mountedRef.current) return;
       playSfx('win');
-      speak(strings.game.winSpoken(stars));
+      speak(`${strings.game.winSpoken(stars)} ${text?.win ?? ''}`);
       setPhase('won');
       return;
     }
 
     playSfx('fail');
-    await showNotice(sim.outcome);
+    await showNotice(sim.outcome, sim.failInfo);
     if (!mountedRef.current) return;
     resetHero();
     setPhase('edit');
@@ -317,6 +420,10 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
   const resetAll = () => {
     if (phaseRef.current === 'running') return;
     setValues(presetValues(def));
+    setTargets(presetTargets(def));
+    setTimes(initialTimes(def.layout));
+    setSpeech(null);
+    setPickSlot(null);
     resetHero();
     setPhase('edit');
   };
@@ -334,7 +441,7 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
       closeHint();
     } else {
       setHintOpen(true);
-      speak(`${strings.game.howTo.join(' ')} ${strings.game.hintWarning}`);
+      speak(`${howToLines.join(' ')} ${strings.game.hintWarning}`);
     }
   };
 
@@ -356,11 +463,14 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
     else router.replace('/worlds');
   };
   const goNext = () => {
-    if (level >= MAX_LEVEL) goMap();
+    if (level >= maxLevel) goMap();
     else router.replace(`/level/${worldId}-${level + 1}`);
   };
   const playAgain = () => {
     setValues(presetValues(def));
+    setTargets(presetTargets(def));
+    setTimes(initialTimes(def.layout));
+    setSpeech(null);
     resetHero();
     setHintUsed(false);
     setHintRevealed(false);
@@ -465,9 +575,23 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
         }}>
         {/* 左：棋盤 */}
         <View style={{ width: boardCol, alignItems: 'center', justifyContent: 'center' }}>
-          <BoardView level={def} parsed={parsed} cell={cell} collected={collected}>
+          <BoardView level={def} parsed={parsed} cell={cell} collected={collected} theme={theme}>
             <HeroView cell={cell} image={charImage} pos={pos} shake={shake} dir={heroDir} facing={facing} />
           </BoardView>
+          {speech && (
+            // 動物說話的對話框（顯示在棋盤上方）
+            <View pointerEvents="none" style={[styles.speech, { width: Math.min(boardCol - 8, 320) }]}>
+              <AnimalIcon animal={speech.animal} size={Math.round(topBarH * 0.55)} />
+              <View style={{ flex: 1 }}>
+                <Text allowFontScaling={false} style={[styles.speechName, { fontSize: storyFont }]}>
+                  {strings.animals[speech.animal]}
+                </Text>
+                <Text allowFontScaling={false} style={[styles.speechText, { fontSize: storyFont + 1 }]}>
+                  {speech.text}
+                </Text>
+              </View>
+            </View>
+          )}
         </View>
 
         {/* 右：程式區、指令區、按鈕 */}
@@ -476,11 +600,15 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
             <ProgramView
               layout={def.layout}
               values={values}
+              targets={targets}
+              times={times}
               size={slotSize}
               activeSlot={activeSlot}
               editable={!running}
               slotRefs={slotRefs}
               onClear={clearSlot}
+              onPickTarget={openPicker}
+              onCycleTimes={cycleTimes}
             />
           </View>
 
@@ -516,7 +644,7 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
           <Text allowFontScaling={false} style={[styles.hintHeading, { fontSize: storyFont + 1 }]}>
             {strings.game.howToTitle}
           </Text>
-          {strings.game.howTo.map((line, i) => (
+          {howToLines.map((line, i) => (
             <Text key={i} allowFontScaling={false} style={[styles.hintBubbleText, { fontSize: storyFont + 1 }]}>
               {line}
             </Text>
@@ -565,6 +693,27 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
         </Animated.View>
       )}
 
+      {pickSlot !== null && (
+        // 選說話對象：點背景取消，點動物選定
+        <Pressable style={styles.pickWrap} onPress={() => setPickSlot(null)}>
+          <View style={styles.pickCard}>
+            <Text allowFontScaling={false} style={styles.pickTitle}>
+              {strings.game.pickTarget}
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap', justifyContent: 'center' }}>
+              {(def.talkOptions ?? []).map((animal) => (
+                <Pressable key={animal} onPress={() => pickTarget(animal)} accessibilityRole="button" accessibilityLabel={strings.animals[animal]} style={styles.pickItem}>
+                  <AnimalIcon animal={animal} size={Math.min(64, H * 0.16)} />
+                  <Text allowFontScaling={false} style={styles.pickName}>
+                    {strings.animals[animal]}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        </Pressable>
+      )}
+
       {notice && (
         <View pointerEvents="none" style={styles.noticeWrap}>
           <View style={styles.notice}>
@@ -581,6 +730,11 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
             <Text allowFontScaling={false} style={styles.winTitle}>
               {strings.game.win}
             </Text>
+            {text?.win ? (
+              <Text allowFontScaling={false} style={styles.winLine}>
+                {text.win}
+              </Text>
+            ) : null}
             <View style={{ flexDirection: 'row', gap: 4 }}>
               {[0, 1, 2].map((i) => (
                 <OutlinedStar
@@ -593,13 +747,13 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
             </View>
             <View style={{ flexDirection: 'row', gap: 10, alignSelf: 'stretch' }}>
               <View style={{ flex: 1 }}>
-                <CandyButton label={level >= MAX_LEVEL ? strings.game.toMap : strings.game.next} onPress={goNext} />
+                <CandyButton label={level >= maxLevel ? strings.game.toMap : strings.game.next} onPress={goNext} />
               </View>
               <View style={{ flex: 1 }}>
                 <CandyButton label={strings.game.again} variant="secondary" onPress={playAgain} />
               </View>
             </View>
-            {level < MAX_LEVEL && (
+            {level < maxLevel && (
               <Pressable onPress={goMap} accessibilityRole="button" style={{ paddingVertical: 4 }}>
                 <Text allowFontScaling={false} style={styles.mapLink}>
                   {strings.game.toMap}
@@ -725,6 +879,50 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
   },
+  winLine: { color: '#B35A00', fontSize: 17, fontWeight: '800', textAlign: 'center' },
+  speech: {
+    position: 'absolute',
+    top: 0,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: 'rgba(255,255,255,0.97)',
+    borderColor: candy.ink,
+    borderWidth: 3,
+    borderRadius: 18,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  speechName: { color: '#B35A00', fontWeight: '900' },
+  speechText: { color: candy.ink, fontWeight: '800' },
+  pickWrap: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pickCard: {
+    maxWidth: '86%',
+    backgroundColor: 'rgba(255,255,255,0.98)',
+    borderRadius: 22,
+    borderWidth: 4,
+    borderColor: candy.gold,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    alignItems: 'center',
+    gap: 8,
+  },
+  pickTitle: { color: candy.ink, fontSize: 22, fontWeight: '900', includeFontPadding: false },
+  pickItem: {
+    alignItems: 'center',
+    padding: 8,
+    borderRadius: 16,
+    backgroundColor: '#FFF3C4',
+    borderBottomWidth: 4,
+    borderBottomColor: '#E0A526',
+  },
+  pickName: { color: candy.ink, fontSize: 16, fontWeight: '900', marginTop: 2 },
   winTitle: { color: candy.ink, fontSize: 30, fontWeight: '900', includeFontPadding: false },
   mapLink: { color: candy.ink, fontSize: 15, fontWeight: '800', textDecorationLine: 'underline' },
 });

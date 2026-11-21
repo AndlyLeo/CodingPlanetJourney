@@ -8,12 +8,52 @@ export const COMMAND_COLORS: Record<Command, { face: string; edge: string }> = {
   forward: { face: '#4CC35A', edge: '#2E8F3B' }, // 前進：綠
   left: { face: '#2F8BFF', edge: '#1B5FD1' }, // 左轉：藍
   right: { face: '#FF9F1C', edge: '#D9770A' }, // 右轉：橘
+  talk: { face: '#B15CF0', edge: '#8A3DC4' }, // 說話：紫
 };
 
 // 指令圖示：用 View 畫的箭頭（前進＝向上、左轉＝向左彎、右轉＝向右彎）
 export function CommandIcon({ cmd, size, color = '#FFFFFF' }: { cmd: Command; size: number; color?: string }) {
   const s = size;
   const clear = 'transparent';
+
+  // 說話：白色對話框 + 三個點 + 左下角的小尾巴
+  if (cmd === 'talk') {
+    return (
+      <View style={{ width: s, height: s }}>
+        <View
+          style={{
+            position: 'absolute',
+            left: 0.1 * s,
+            top: 0.14 * s,
+            width: 0.8 * s,
+            height: 0.54 * s,
+            borderRadius: 0.2 * s,
+            backgroundColor: color,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 0.07 * s,
+          }}>
+          {[0, 1, 2].map((i) => (
+            <View key={i} style={{ width: 0.1 * s, height: 0.1 * s, borderRadius: 0.05 * s, backgroundColor: '#8A3DC4' }} />
+          ))}
+        </View>
+        <View
+          style={{
+            position: 'absolute',
+            left: 0.2 * s,
+            top: 0.62 * s,
+            width: 0,
+            height: 0,
+            borderTopWidth: 0.2 * s,
+            borderRightWidth: 0.2 * s,
+            borderTopColor: color,
+            borderRightColor: clear,
+          }}
+        />
+      </View>
+    );
+  }
 
   if (cmd === 'forward') {
     return (

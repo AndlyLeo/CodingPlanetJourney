@@ -28,4 +28,40 @@ export const worldMaps: Record<string, WorldMapDef> = {
       { level: 12, x: 311, y: 748 },
     ],
   },
+  // 第 2 區「動物歡樂島」：沿著石階路從左上角出發，過石橋（第 10 關），到右下角的派對大門。
+  // 座標是依地圖圖片估算的，如果圓盤沒有剛好落在石板路上，直接微調 x、y 即可。
+  '02': {
+    image: require('../../assets/images/worlds/map-2.png'),
+    nodes: [
+      { level: 1, x: 130, y: 295 },
+      { level: 2, x: 295, y: 325 },
+      { level: 3, x: 440, y: 340 },
+      { level: 4, x: 610, y: 365 },
+      { level: 5, x: 580, y: 530 },
+      { level: 6, x: 760, y: 540 },
+      { level: 7, x: 960, y: 535 },
+      { level: 8, x: 1150, y: 480 },
+      { level: 9, x: 1350, y: 535 },
+      { level: 10, x: 1540, y: 650 },
+      { level: 11, x: 1325, y: 750 },
+      { level: 12, x: 1120, y: 770 },
+    ],
+  },
+  // 第 3 區「海底珊瑚王國」（10 關）：從左邊的石拱門出發，沿沙路過木橋，到右上角的海底城堡大門。
+  // 座標是依 map-3.png 估算的（相鄰關卡約相距 125 ~ 175 像素），如果圓盤沒有剛好落在沙路上，直接微調 x、y 即可。
+  '03': {
+    image: require('../../assets/images/worlds/map-3.png'),
+    nodes: [
+      { level: 1, x: 1310, y: 555 },
+      { level: 2, x: 360, y: 500 },
+      { level: 3, x: 825, y: 505 },
+      { level: 4, x: 800, y: 282 },
+      { level: 5, x: 1215, y: 800 },
+      { level: 6, x: 950, y: 700 },
+      { level: 7, x: 500, y: 580 },
+      { level: 8, x: 1020, y: 470 },
+      { level: 9, x: 1305, y: 365 },
+      { level: 10, x: 1160, y: 282 },
+    ],
+  },
 };

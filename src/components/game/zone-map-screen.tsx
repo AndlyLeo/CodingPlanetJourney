@@ -15,8 +15,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from './app-text';
 import { characters } from '../../data/characters';
 import { getLevelStates } from '../../data/levels';
+import { levelCountOf, starsOfWorld } from '../../data/level-defs';
 import { type WorldMapDef, worldMaps } from '../../data/world-maps';
-import { LEVELS_PER_WORLD, STARS_PER_WORLD } from '../../data/worlds';
 import { strings } from '../../i18n';
 import { loadSelectedCharacterId } from '../../storage/character-storage';
 import { loadLevelStars } from '../../storage/progress-storage';
@@ -47,7 +47,7 @@ function ZoneMap({ worldId, map }: { worldId: string; map: WorldMapDef }) {
   const insets = useSafeAreaInsets();
   const { width: W, height: H } = useWindowDimensions();
 
-  const [levelStars, setLevelStars] = useState<number[]>(() => Array(LEVELS_PER_WORLD).fill(0));
+  const [levelStars, setLevelStars] = useState<number[]>(() => Array(levelCountOf(worldId)).fill(0));
   const [charImage, setCharImage] = useState<ImageSourcePropType | undefined>();
   const [loaded, setLoaded] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -113,7 +113,7 @@ function ZoneMap({ worldId, map }: { worldId: string; map: WorldMapDef }) {
   const total = levelStars.reduce((a, b) => a + b, 0);
 
   // ---------- 角色移動 ----------
-  // 角色預設站在「進行中」的關卡；12 關全部完成時停在最後一關。
+  // 角色預設站在「進行中」的關卡；全部關卡完成時停在最後一關。
   const currentIdx = states.indexOf('current');
   const targetIdx = Math.min(currentIdx >= 0 ? currentIdx : map.nodes.length - 1, map.nodes.length - 1);
 
@@ -276,7 +276,7 @@ function ZoneMap({ worldId, map }: { worldId: string; map: WorldMapDef }) {
       )}
 
       <View style={{ position: 'absolute', top: marginTop, right: marginRight, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <StarProgress stars={total} total={STARS_PER_WORLD} height={gearSize} barWidth={barWidth} />
+        <StarProgress stars={total} total={starsOfWorld(worldId)} height={gearSize} barWidth={barWidth} />
         <GearButton size={gearSize} accessibilityLabel={strings.settings.title} onPress={() => router.push('/settings')} />
       </View>
 
