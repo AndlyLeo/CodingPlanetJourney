@@ -37,6 +37,7 @@ export default function SettingsScreen() {
   const router = useRouter();
   const [worldCount, setWorldCount] = useState(1);
   const [doneLevels, setDoneLevels] = useState(0);
+  const [testWorld, setTestWorld] = useState('01'); // 測試功能操作的區域（目前已解鎖的最後一區）
   const [voice, setVoice] = useState(true);
   const [voiceLabel, setVoiceLabel] = useState(strings.settings.voiceAuto);
   const [styleLabel, setStyleLabel] = useState(strings.settings.voiceStyleNames[1]);
@@ -46,8 +47,11 @@ export default function SettingsScreen() {
   const [trackNote, setTrackNote] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
-    setWorldCount(await loadUnlockedWorldCount());
-    setDoneLevels((await loadLevelStars('01')).filter((s) => s >= 1).length);
+    const count = await loadUnlockedWorldCount();//setWorldCount(await loadUnlockedWorldCount());測試新增
+    const worldId = String(count).padStart(2, '0');//setDoneLevels((await loadLevelStars('01')).filter((s) => s >= 1).length);測試新增
+    setWorldCount(count);  //測試新增
+    setTestWorld(worldId); //測試新增
+    setDoneLevels((await loadLevelStars(worldId)).filter((s) => s >= 1).length);測試新增
     setVoice(await loadVoiceEnabled());
     setVoiceLabel(await currentVoiceLabel());
     setStyleLabel(await currentVoiceStyleLabel());
@@ -65,7 +69,7 @@ export default function SettingsScreen() {
   return (
     <ComingSoonScreen
       title={strings.settings.title}
-      message={`${strings.settings.unlockStatus(worldCount, WORLD_COUNT)}\n${strings.settings.levelStatus(doneLevels, LEVELS_PER_WORLD)}`}>
+      message={`${strings.settings.unlockStatus(worldCount, WORLD_COUNT)}\n${strings.settings.levelStatusWorld(Number(testWorld), doneLevels, LEVELS_PER_WORLD)}`}>
       <ComingSoonSlot>
         <CandyButton label={strings.settings.chooseLook} onPress={() => router.push('/character-select')} />
       </ComingSoonSlot>
@@ -165,7 +169,7 @@ export default function SettingsScreen() {
         <CandyButton
           label={strings.settings.completeLevel}
           variant="secondary"
-          onPress={() => completeNextLevel('01').then(refresh)}
+          onPress={() => completeNextLevel(testWorld).then(refresh)}
         />
       </ComingSoonSlot>
       <ComingSoonSlot>

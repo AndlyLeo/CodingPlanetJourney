@@ -1,22 +1,24 @@
 import type { ReactNode } from 'react';
 import { Image, View } from 'react-native';
 
-import type { LevelDef, ParsedLevel } from '../../../game/engine';
+import type { Ingredient, LevelDef, ParsedLevel } from '../../../game/engine';
 import { type WorldTheme, getTheme } from '../../../data/world-themes';
 import { AnimalIcon } from './animal-icon';
+import { CrateTile, StationTile } from './kitchen-props';
 
 type Props = {
   level: LevelDef;
   parsed: ParsedLevel;
   cell: number;
   collected: number[]; // 已收集的寶石（香蕉、小珍珠）編號
+  placed?: { item: Ingredient; row: number; col: number }[]; // 已經放到料理台上的食材（第 4 區起）
   theme?: WorldTheme; // 這一區的外觀；沒給就用第 1 區
   children?: ReactNode; // 角色
 };
 
 // 棋盤：地面、障礙、小溪、動物、收集物、旗子都由程式畫出來。
 // 外觀（顏色、石頭或灌木、寶石或香蕉、圖片）由 src/data/world-themes.ts 的主題決定，換圖片請改那個檔案。
-export function BoardView({ level, parsed, cell, collected, theme = getTheme('01'), children }: Props) {
+export function BoardView({ level, parsed, cell, collected, placed = [], theme = getTheme('01'), children }: Props) {
   const cells: ReactNode[] = [];
   const img = theme.images;
 
@@ -45,6 +47,14 @@ export function BoardView({ level, parsed, cell, collected, theme = getTheme('01
     }
   }
 
+  // 料理台上的食材：同一個料理台放了好幾份時，顯示最後一份和份數
+  const placedAt = (row: number, col: number) => {
+    const here = placed.filter((p) => p.row === row && p.col === col);
+    return here.length ? { item: here[here.length - 1].item, count: here.length } : undefined;
+  };
+  // 這一關有好幾個料理台要送餐時，在料理台上顯示號碼，方便和訂單對照
+  const showStationLabels = new Set((level.serves ?? []).map((sv) => sv.at)).size > 1;
+
   const radius = Math.min(16, cell * 0.2);
   return (
     <View
@@ -60,6 +70,20 @@ export function BoardView({ level, parsed, cell, collected, theme = getTheme('01
       <Flag cell={cell} row={parsed.goal.row} col={parsed.goal.col} theme={theme} />
       {parsed.animals.map((a) => (
         <Animal key={`${a.animal}-${a.row}-${a.col}`} cell={cell} row={a.row} col={a.col} animal={a.animal} />
+      ))}
+      {parsed.crates.map((c) => (
+        <CrateTile key={`crate-${c.row}-${c.col}`} cell={cell} row={c.row} col={c.col} ingredient={c.ingredient} theme={theme} />
+      ))}
+      {parsed.stations.map((st) => (
+        <StationTile
+          key={`station-${st.row}-${st.col}`}
+          cell={cell}
+          row={st.row}
+          col={st.col}
+          kind={st.kind}
+          label={showStationLabels ? st.ch : undefined}
+          placed={placedAt(st.row, st.col)}
+        />
       ))}
       {parsed.gems.map((g, i) =>
         collected.includes(i) ? null : <Collectible key={i} cell={cell} row={g.row} col={g.col} theme={theme} />,
@@ -91,6 +115,7 @@ function Obstacle({ cell, theme }: { cell: number; theme: WorldTheme }) {
   }
   if (theme.obstacle === 'bush') return <Bush cell={cell} />;
   if (theme.obstacle === 'coral') return <Coral cell={cell} />;
+  if (theme.obstacle === 'planter') return <Planter cell={cell} />;
   return <Rock cell={cell} />;
 }
 
@@ -168,6 +193,30 @@ function Coral({ cell }: { cell: number }) {
       {bar(0.2, 0.18, 0.1, 0.1, '#FFD6DE', 'tipL')}
       {bar(0.8, 0.18, 0.1, 0.1, '#FFD6DE', 'tipR')}
       {bar(0.5, 0.06, 0.1, 0.1, '#FFD6DE', 'tipT')}
+    </View>
+  );
+}
+
+// 花箱（第 4 區）：木頭箱子，裡面開著三朵花
+function Planter({ cell }: { cell: number }) {
+  const s = cell * 0.9;
+  const dot = (cx: number, cy: number, d: number, color: string, key: string) => (
+    <View key={key} style={{ position: 'absolute', left: (cx - d / 2) * s, top: (cy - d / 2) * s, width: d * s, height: d * s, borderRadius: (d * s) / 2, backgroundColor: color }} />
+  );
+  return (
+    <View style={{ width: s, height: s }}>
+      <View style={{ position: 'absolute', left: s * 0.08, top: s * 0.8, width: s * 0.84, height: s * 0.12, borderRadius: s * 0.06, backgroundColor: 'rgba(0,0,0,0.18)' }} />
+      <View style={{ position: 'absolute', left: s * 0.18, top: s * 0.12, width: s * 0.16, height: s * 0.4, borderRadius: s * 0.08, backgroundColor: '#3DB554' }} />
+      <View style={{ position: 'absolute', left: s * 0.66, top: s * 0.16, width: s * 0.16, height: s * 0.36, borderRadius: s * 0.08, backgroundColor: '#3DB554' }} />
+      {dot(0.26, 0.2, 0.3, '#FF8FB1', 'f1')}
+      {dot(0.5, 0.12, 0.3, '#FFE066', 'f2')}
+      {dot(0.74, 0.22, 0.3, '#C58CF0', 'f3')}
+      {dot(0.26, 0.2, 0.1, '#FFFFFF', 'c1')}
+      {dot(0.5, 0.12, 0.1, '#FF9F1C', 'c2')}
+      {dot(0.74, 0.22, 0.1, '#FFFFFF', 'c3')}
+      <View style={{ position: 'absolute', left: s * 0.06, top: s * 0.4, width: s * 0.88, height: s * 0.46, borderRadius: s * 0.1, backgroundColor: '#B9814B' }} />
+      <View style={{ position: 'absolute', left: s * 0.06, top: s * 0.4, width: s * 0.88, height: s * 0.1, borderTopLeftRadius: s * 0.1, borderTopRightRadius: s * 0.1, backgroundColor: '#D9A566' }} />
+      <View style={{ position: 'absolute', left: s * 0.06, top: s * 0.64, width: s * 0.88, height: s * 0.05, backgroundColor: '#8A5A2B' }} />
     </View>
   );
 }

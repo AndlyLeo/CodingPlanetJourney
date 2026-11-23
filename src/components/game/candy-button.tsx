@@ -45,18 +45,18 @@ export function CandyButton({ label, onPress, variant = 'primary', accessibility
 
 const styles = StyleSheet.create({
   base: {
-    borderRadius: 32,
+    borderRadius: 26,//32
   },
   face: {
-    minHeight: 56, // 兒童手指好點擊的最小高度
-    borderRadius: 30,
-    paddingHorizontal: 20,
+    minHeight: 36, // 兒童手指好點擊的最小高度 56
+    borderRadius: 25, //30
+    paddingHorizontal: 12, //20
     alignItems: 'center',
     justifyContent: 'center',
   },
   label: {
     fontSize: 22,
-    fontWeight: '800',
+    fontWeight: '700', //800
   },
   labelPrimary: {
     color: candy.white,

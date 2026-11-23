@@ -6,6 +6,7 @@ import {
   Image,
   type ImageSourcePropType,
   Pressable,
+  ScrollView,
   StatusBar,
   StyleSheet,
   View,
@@ -24,14 +25,18 @@ import {
   type Animal,
   type Command,
   type FailInfo,
+  type Ingredient,
   type LevelDef,
   type Outcome,
   REPEAT_CHOICES,
+  type Target,
   initialTimes,
+  isIngredient,
   parseLevel,
   presetTargets,
   presetValues,
   simulate,
+  slotCount,
   starsFor,
   usedBlocks,
 } from '../../../game/engine';
@@ -47,6 +52,8 @@ import { AnimalIcon } from './animal-icon';
 import { BoardView } from './board-view';
 import { CommandBlock } from './command-block';
 import { HeroView } from './hero-view';
+import { HeldItem, IngredientIcon, targetName } from './ingredient-icon';
+import { OrderStrip } from './order-strip';
 import { PaletteBlock } from './palette-block';
 import { SpeakerIcon } from './speaker-icon';
 import { ProgramView } from './program-view';
@@ -55,7 +62,7 @@ const background: any = require('../../../../assets/images/worlds/world-select-b
 const bgSize = Image.resolveAssetSource(background);
 
 const MARGIN = 12;
-const STEP_MS = 420; // 角色走一格的時間
+const STEP_MS = 320; // 角色走一格的時間420
 const TURN_MS = 320; // 轉彎的停留時間
 const FAIL_MS = 1500; // 失敗提示顯示的時間
 
@@ -76,7 +83,18 @@ const dialogueOf = (worldId: string, level: number, animal: Animal): string =>
 function failMessage(outcome: Exclude<Outcome, 'win'>, info?: FailInfo): string {
   const f = strings.game.fail;
   const name = (a?: Animal) => (a ? strings.animals[a] : '');
+  const item = (i?: Ingredient) => (i ? strings.ingredients[i] : '');
   switch (outcome) {
+    case 'grabNear':
+      return f.grabNear(item(info?.item));
+    case 'grabFace':
+      return f.grabFace(item(info?.item));
+    case 'grabWho':
+      return f.grabWho(item(info?.item), item(info?.actualItem));
+    case 'handsFull':
+      return f.handsFull(item(info?.held));
+    case 'dropWrong':
+      return f.dropWrong(item(info?.held), item(info?.expectedItem));
     case 'talkNear':
       return f.talkNear(name(info?.target));
     case 'talkFace':
@@ -107,7 +125,11 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
     ...(def.allowed.includes('talk') ? [strings.game.howToTalk] : []),
     ...(def.layout.some((n) => n.type === 'repeat' && n.choose) ? [strings.game.howToRepeat] : []),
     ...(def.layout.some((n) => n.type === 'until') ? [strings.game.howToUntil] : []),
+    ...(def.allowed.includes('grab') ? [strings.game.howToGrab] : []),
+    ...(def.allowed.includes('drop') ? [strings.game.howToDrop] : []),
+    ...(def.allowed.includes('recipe') ? [strings.game.howToRecipe] : []),
   ];
+  const recipeBase = slotCount(def.layout); // 「我的食譜」的格子編號從這裡開始
 
   const [values, setValues] = useState<(Command | null)[]>(() => presetValues(def));
   const [phase, setPhase] = useState<Phase>('edit');
@@ -123,10 +145,13 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
   const [hintUsed, setHintUsed] = useState(false);
   const [earnedStars, setEarnedStars] = useState(0);
   const [dragging, setDragging] = useState<Command | null>(null);
-  const [targets, setTargets] = useState<(Animal | null)[]>(() => presetTargets(def)); // 每個空格選的說話對象
+  const [targets, setTargets] = useState<(Target | null)[]>(() => presetTargets(def)); // 每個空格選的說話對象或食材
   const [times, setTimes] = useState<number[]>(() => initialTimes(def.layout)); // 每個「重複」區塊選的次數
   const [speech, setSpeech] = useState<{ animal: Animal; text: string } | null>(null); // 動物正在說的話
-  const [pickSlot, setPickSlot] = useState<number | null>(null); // 正在為哪個說話方塊選對象
+  const [pickSlot, setPickSlot] = useState<number | null>(null); // 正在為哪個說話（或拿）方塊選對象
+  const [pickKind, setPickKind] = useState<'talk' | 'grab'>('talk'); // 選單要列出說話對象，還是食材
+  const [held, setHeld] = useState<Ingredient | null>(null); // 角色手上拿著的食材（第 4 區起）
+  const [placed, setPlaced] = useState<{ item: Ingredient; row: number; col: number }[]>([]); // 已經放到料理台上的食材
 
   const mountedRef = useRef(true);
   const phaseRef = useRef<Phase>('edit');
@@ -179,18 +204,21 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
   // 左右、上下各自取兩側安全區較大的一邊，讓內容在畫面上左右對稱、上下對稱（置中）。
   // （手機常見：一側有鏡頭挖孔、下方有手勢列，只算單邊會讓畫面偏向一邊）
   const edgeX = Math.max(insets.left, insets.right) + MARGIN;
-  const edgeV = Math.max(insets.top, insets.bottom) + 8;
-  const topBarH = Math.round(Math.min(104, Math.max(64, H * 0.19)));
+  const edgeV = Math.max(insets.top, insets.bottom) + 4;
+  const topBarH = Math.round(Math.min(84, Math.max(64, H * 0.19)));
   const contentW = W - edgeX * 2;
-  const contentH = H - edgeV * 2 - topBarH;
+  const contentH = H - edgeV * 2 - topBarH + 25;  //const contentH = H - edgeV * 2 - topBarH;
   const boardCol = contentW * 0.47;
-  const cell = Math.floor(Math.min(boardCol / def.cols, contentH / def.rows, H * 0.2));
+  // 有訂單的關卡，棋盤上方要留一條訂單條的高度
+  const orderH = def.serves ? Math.round(Math.min(54, Math.max(36, topBarH * 0.58))) : 0;
+  const orderGap = def.serves ?3 : 0;
+  const cell = Math.floor(Math.min(boardCol / def.cols, (contentH - orderH - orderGap) / def.rows, H * 0.2));
   const rightW = contentW - boardCol - MARGIN;
-  const slotSize = Math.round(Math.min(58, Math.max(38, (rightW - 24) / 7.6)));
-  const palSize = Math.round(Math.min(86, Math.max(58, slotSize * 1.35)));
-  const backSize = Math.round(Math.min(56, Math.max(44, topBarH * 0.7)));
+  const slotSize = Math.round(Math.min(50, Math.max(36, (rightW - 16) / 7.6)));
+  const palSize = Math.round(Math.min(86, Math.max(58, slotSize * 1.2)));
+  const backSize = Math.round(Math.min(56, Math.max(54, topBarH * 0.7)));
   const titleFont = Math.round(topBarH * 0.3);
-  const storyFont = Math.round(topBarH * 0.21);
+  const storyFont = Math.round(topBarH * 0.2);
 
   // 角色回到起點
   const resetHero = () => {
@@ -198,6 +226,8 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
     setHeroDir(def.startDir);
     setFacing(1);
     setCollected([]);
+    setHeld(null);
+    setPlaced([]);
     setActiveSlot(null);
   };
 
@@ -212,29 +242,52 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
       view.measure((_x, _y, w, h, pageX, pageY) => resolve({ x: pageX, y: pageY, w, h }));
     });
 
+  // 簡短的提示（不是失敗，例如「食譜裡不能再放食譜」）
+  const flash = async (message: string) => {
+    setNotice(message);
+    speak(message);
+    await sleep(FAIL_MS);
+    if (mountedRef.current) setNotice(null);
+  };
+
   const placeBlock = (index: number, cmd: Command) => {
+    // 食譜裡面不能再放「食譜」方塊
+    if (cmd === 'recipe' && index >= recipeBase) {
+      playSfx('bump');
+      flash(strings.game.recipeNested);
+      return;
+    }
     setValues((prev) => {
       const next = [...prev];
       next[index] = cmd;
       return next;
     });
     playSfx('drop');
-    // 放進說話方塊：只有一個對象就直接選好；有多個對象就跳出選單讓小朋友選
-    const options = def.talkOptions ?? [];
+    // 放進說話（或拿）方塊：只有一個選項就直接選好；有多個選項就跳出選單讓小朋友選
+    const talkOptions = def.talkOptions ?? [];
+    const grabOptions = def.grabOptions ?? [];
     setTargets((prev) => {
       const next = [...prev];
-      next[index] = cmd === 'talk' && options.length === 1 ? options[0] : null;
+      next[index] =
+        cmd === 'talk' && talkOptions.length === 1 ? talkOptions[0] : cmd === 'grab' && grabOptions.length === 1 ? grabOptions[0] : null;
       return next;
     });
-    if (cmd === 'talk' && options.length > 1) setPickSlot(index);
+    if (cmd === 'talk' && talkOptions.length > 1) {
+      setPickKind('talk');
+      setPickSlot(index);
+    }
+    if (cmd === 'grab' && grabOptions.length > 1) {
+      setPickKind('grab');
+      setPickSlot(index);
+    }
   };
 
-  const pickTarget = (animal: Animal) => {
+  const pickTarget = (target: Target) => {
     if (pickSlot === null) return;
     const index = pickSlot;
     setTargets((prev) => {
       const next = [...prev];
-      next[index] = animal;
+      next[index] = target;
       return next;
     });
     setPickSlot(null);
@@ -243,7 +296,12 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
 
   const openPicker = (index: number) => {
     if (phaseRef.current !== 'edit') return;
-    if ((def.talkOptions?.length ?? 0) > 1) setPickSlot(index);
+    const kind = valuesRef.current[index] === 'grab' ? 'grab' : 'talk';
+    const options = kind === 'grab' ? def.grabOptions : def.talkOptions;
+    if ((options?.length ?? 0) > 1) {
+      setPickKind(kind);
+      setPickSlot(index);
+    }
   };
 
   const cycleTimes = (repeatIndex: number) => {
@@ -273,7 +331,8 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
 
     // 輕點：放到第一個空格
     if (!moved) {
-      const empty = valuesRef.current.findIndex((v) => v === null);
+      const limit = cmd === 'recipe' ? recipeBase : valuesRef.current.length;
+      const empty = valuesRef.current.findIndex((v, i) => v === null && i < limit);
       if (empty >= 0) placeBlock(empty, cmd);
       return;
     }
@@ -387,7 +446,28 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
           await sleep(Math.max(1600, line.length * 300));
           if (mountedRef.current) setSpeech(null);
         }
+      } else if (f.cmd === 'grab') {
+        if (f.failed) {
+          playSfx('bump');
+          await shakeHero();
+          break;
+        }
+        setHeld(f.held);
+        playSfx('gem');
+        await sleep(450);
+      } else if (f.cmd === 'drop') {
+        if (f.failed) {
+          playSfx('bump');
+          await shakeHero();
+          break;
+        }
+        const dropped = f.dropped;
+        if (dropped) setPlaced((prev) => [...prev, dropped]);
+        setHeld(f.held);
+        playSfx('drop');
+        await sleep(450);
       } else {
+        // 轉彎，以及「呼叫食譜」（角色不動，只是讓小朋友看到食譜被執行了）
         await sleep(TURN_MS);
       }
       await sleep(60);
@@ -509,7 +589,7 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
           position: 'absolute',
           left: edgeX,
           right: edgeX,
-          top: edgeV,
+          top:  Math.max(0, edgeV - 18),  //原本為top: edgeV
           height: topBarH,
           flexDirection: 'row',
           alignItems: 'center',
@@ -574,9 +654,19 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
           gap: MARGIN,
         }}>
         {/* 左：棋盤 */}
-        <View style={{ width: boardCol, alignItems: 'center', justifyContent: 'center' }}>
-          <BoardView level={def} parsed={parsed} cell={cell} collected={collected} theme={theme}>
+        <View style={{ width: boardCol, alignItems: 'center', justifyContent: 'center', gap: orderGap }}>
+          {def.serves && (
+            <OrderStrip
+              serves={def.serves}
+              done={placed.length}
+              height={orderH}
+              width={Math.min(boardCol, Math.max(def.cols * cell, 190))}
+              showStation={new Set(def.serves.map((sv) => sv.at)).size > 1}
+            />
+          )}
+          <BoardView level={def} parsed={parsed} cell={cell} collected={collected} placed={placed} theme={theme}>
             <HeroView cell={cell} image={charImage} pos={pos} shake={shake} dir={heroDir} facing={facing} />
+            <HeldItem cell={cell} pos={pos} item={held} />
           </BoardView>
           {speech && (
             // 動物說話的對話框（顯示在棋盤上方）
@@ -595,24 +685,31 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
         </View>
 
         {/* 右：程式區、指令區、按鈕 */}
-        <View style={{ flex: 1, gap: 8 }}>
-          <View style={[styles.card, { flex: 1 }]}>
-            <ProgramView
-              layout={def.layout}
-              values={values}
-              targets={targets}
-              times={times}
-              size={slotSize}
-              activeSlot={activeSlot}
-              editable={!running}
-              slotRefs={slotRefs}
-              onClear={clearSlot}
-              onPickTarget={openPicker}
-              onCycleTimes={cycleTimes}
-            />
+        <View style={{ flex: 1, gap:5 }}>
+          {/* 程式區的框 */}
+          <View style={[styles.card, { flex: 1, padding: 4, marginLeft: -8  }]}>
+            <ScrollView
+              style={{ alignSelf: 'stretch' }}
+              showsVerticalScrollIndicator
+              nestedScrollEnabled>
+              <ProgramView
+                layout={def.layout}
+                values={values}
+                targets={targets}
+                times={times}
+                size={slotSize}
+                activeSlot={activeSlot}
+                editable={!running}
+                slotRefs={slotRefs}
+                onClear={clearSlot}
+                onPickTarget={openPicker}
+                onCycleTimes={cycleTimes}
+                recipeLength={def.recipe?.length ?? 0}
+              />
+            </ScrollView> 
           </View>
-
-          <View style={[styles.card, { flexDirection: 'row', justifyContent: 'center', gap: 14 }]}>
+          {/* 指令區的框 */}
+          <View style={[styles.card, { flexDirection: 'row', justifyContent: 'center', gap: 6 , padding: 4 , marginLeft: -8  }]}>
             {def.allowed.map((cmd) => (
               <PaletteBlock
                 key={cmd}
@@ -628,7 +725,7 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
             ))}
           </View>
 
-          <View style={{ flexDirection: 'row', gap: 10 }}>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
             <View style={{ flex: 3 }}>
               <CandyButton label={strings.game.run} onPress={run} />
             </View>
@@ -694,18 +791,22 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
       )}
 
       {pickSlot !== null && (
-        // 選說話對象：點背景取消，點動物選定
+        // 選說話對象（或要拿的食材）：點背景取消，點選項選定
         <Pressable style={styles.pickWrap} onPress={() => setPickSlot(null)}>
           <View style={styles.pickCard}>
             <Text allowFontScaling={false} style={styles.pickTitle}>
-              {strings.game.pickTarget}
+              {pickKind === 'grab' ? strings.game.pickIngredient : strings.game.pickTarget}
             </Text>
             <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap', justifyContent: 'center' }}>
-              {(def.talkOptions ?? []).map((animal) => (
-                <Pressable key={animal} onPress={() => pickTarget(animal)} accessibilityRole="button" accessibilityLabel={strings.animals[animal]} style={styles.pickItem}>
-                  <AnimalIcon animal={animal} size={Math.min(64, H * 0.16)} />
+              {((pickKind === 'grab' ? def.grabOptions : def.talkOptions) as Target[] | undefined ?? []).map((option) => (
+                <Pressable key={option} onPress={() => pickTarget(option)} accessibilityRole="button" accessibilityLabel={targetName(option)} style={styles.pickItem}>
+                  {isIngredient(option) ? (
+                    <IngredientIcon item={option} size={Math.min(64, H * 0.16)} />
+                  ) : (
+                    <AnimalIcon animal={option} size={Math.min(64, H * 0.16)} />
+                  )}
                   <Text allowFontScaling={false} style={styles.pickName}>
-                    {strings.animals[animal]}
+                    {targetName(option)}
                   </Text>
                 </Pressable>
               ))}
@@ -781,7 +882,7 @@ const styles = StyleSheet.create({
   story: { color: candy.white, fontWeight: '700', includeFontPadding: false },
   hintBtn: {
     minWidth: 64,
-    paddingHorizontal: 14,
+    paddingHorizontal: 34,//14
     backgroundColor: candy.secondary.face,
     borderBottomWidth: 4,
     borderBottomColor: candy.secondary.edge,
@@ -922,7 +1023,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 4,
     borderBottomColor: '#E0A526',
   },
-  pickName: { color: candy.ink, fontSize: 16, fontWeight: '900', marginTop: 2 },
+  pickName: { color: candy.ink, fontSize: 16, fontWeight: '900', marginTop: 4 },
   winTitle: { color: candy.ink, fontSize: 30, fontWeight: '900', includeFontPadding: false },
   mapLink: { color: candy.ink, fontSize: 15, fontWeight: '800', textDecorationLine: 'underline' },
 });

@@ -9,9 +9,13 @@ export const COMMAND_COLORS: Record<Command, { face: string; edge: string }> = {
   left: { face: '#2F8BFF', edge: '#1B5FD1' }, // 左轉：藍
   right: { face: '#FF9F1C', edge: '#D9770A' }, // 右轉：橘
   talk: { face: '#B15CF0', edge: '#8A3DC4' }, // 說話：紫
+  grab: { face: '#F0506E', edge: '#C23352' }, // 拿（第 4 區）：紅粉
+  drop: { face: '#14B8A6', edge: '#0E8F82' }, // 放（第 4 區）：青綠
+  recipe: { face: '#B5835A', edge: '#8A5E3B' }, // 食譜（第 4 區）：木頭棕
 };
 
 // 指令圖示：用 View 畫的箭頭（前進＝向上、左轉＝向左彎、右轉＝向右彎）
+// 第 4 區：拿＝箱子裡拿出東西（箭頭向上）、放＝東西放到盤子上（箭頭向下）、食譜＝翻開的食譜本
 export function CommandIcon({ cmd, size, color = '#FFFFFF' }: { cmd: Command; size: number; color?: string }) {
   const s = size;
   const clear = 'transparent';
@@ -24,7 +28,7 @@ export function CommandIcon({ cmd, size, color = '#FFFFFF' }: { cmd: Command; si
           style={{
             position: 'absolute',
             left: 0.1 * s,
-            top: 0.14 * s,
+            top: 0.14 * s,//0.14
             width: 0.8 * s,
             height: 0.54 * s,
             borderRadius: 0.2 * s,
@@ -42,7 +46,7 @@ export function CommandIcon({ cmd, size, color = '#FFFFFF' }: { cmd: Command; si
           style={{
             position: 'absolute',
             left: 0.2 * s,
-            top: 0.62 * s,
+            top: 0.62 * s,//0.62
             width: 0,
             height: 0,
             borderTopWidth: 0.2 * s,
@@ -53,6 +57,70 @@ export function CommandIcon({ cmd, size, color = '#FFFFFF' }: { cmd: Command; si
         />
       </View>
     );
+  }
+
+  // 拿：白色的箱子，箭頭從箱子裡向上
+  if (cmd === 'grab') {
+    return (
+      <View style={{ width: s, height: s }}>
+        <View style={{ position: 'absolute', left: 0.16 * s, top: 0.54 * s, width: 0.68 * s, height: 0.32 * s, borderRadius: 0.08 * s, backgroundColor: color }} />
+        <View style={{ position: 'absolute', left: 0.16 * s, top: 0.54 * s, width: 0.68 * s, height: 0.08 * s, borderTopLeftRadius: 0.08 * s, borderTopRightRadius: 0.08 * s, backgroundColor: 'rgba(0,0,0,0.18)' }} />
+        <View style={{ position: 'absolute', left: 0.44 * s, top: 0.28 * s, width: 0.12 * s, height: 0.3 * s, backgroundColor: color }} />
+        <View
+          style={{
+            position: 'absolute',
+            left: 0.3 * s,
+            top: 0.05 * s,
+            width: 0,
+            height: 0,
+            borderLeftWidth: 0.2 * s,
+            borderRightWidth: 0.2 * s,
+            borderBottomWidth: 0.24 * s,
+            borderLeftColor: clear,
+            borderRightColor: clear,
+            borderBottomColor: color,
+          }}
+        />
+      </View>
+    );
+  }
+
+  // 放：白色的盤子，箭頭向下放到盤子上
+  if (cmd === 'drop') {
+    return (
+      <View style={{ width: s, height: s }}>
+        <View style={{ position: 'absolute', left: 0.12 * s, top: 0.68 * s, width: 0.76 * s, height: 0.2 * s, borderRadius: 0.1 * s, backgroundColor: color }} />
+        <View style={{ position: 'absolute', left: 0.24 * s, top: 0.72 * s, width: 0.52 * s, height: 0.07 * s, borderRadius: 0.035 * s, backgroundColor: 'rgba(0,0,0,0.18)' }} />
+        <View style={{ position: 'absolute', left: 0.44 * s, top: 0.1 * s, width: 0.12 * s, height: 0.3 * s, backgroundColor: color }} />
+        <View
+          style={{
+            position: 'absolute',
+            left: 0.3 * s,
+            top: 0.38 * s,
+            width: 0,
+            height: 0,
+            borderLeftWidth: 0.2 * s,
+            borderRightWidth: 0.2 * s,
+            borderTopWidth: 0.24 * s,
+            borderLeftColor: clear,
+            borderRightColor: clear,
+            borderTopColor: color,
+          }}
+        />
+      </View>
+    );
+  }
+
+  // 食譜：翻開的食譜本，兩頁各有三行字
+  if (cmd === 'recipe') {
+    const page = (left: number, rot: string, key: string) => (
+      <View key={key} style={{ position: 'absolute', left: left * s, top: 0.2 * s, width: 0.38 * s, height: 0.6 * s, borderRadius: 0.06 * s, backgroundColor: color, transform: [{ rotate: rot }] }}>
+        {[0, 1, 2].map((i) => (
+          <View key={i} style={{ position: 'absolute', left: 0.06 * s, top: (0.1 + i * 0.15) * s, width: 0.26 * s, height: 0.05 * s, borderRadius: 0.025 * s, backgroundColor: '#B5835A' }} />
+        ))}
+      </View>
+    );
+    return <View style={{ width: s, height: s }}>{[page(0.1, '-4deg', 'l'), page(0.52, '4deg', 'r')]}</View>;
   }
 
   if (cmd === 'forward') {

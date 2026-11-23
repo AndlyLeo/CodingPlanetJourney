@@ -52,16 +52,36 @@ export const worldMaps: Record<string, WorldMapDef> = {
   '03': {
     image: require('../../assets/images/worlds/map-3.png'),
     nodes: [
-      { level: 1, x: 1310, y: 555 },
-      { level: 2, x: 360, y: 500 },
-      { level: 3, x: 825, y: 505 },
-      { level: 4, x: 800, y: 282 },
-      { level: 5, x: 1215, y: 800 },
-      { level: 6, x: 950, y: 700 },
-      { level: 7, x: 500, y: 580 },
-      { level: 8, x: 1020, y: 470 },
-      { level: 9, x: 1305, y: 365 },
+      { level: 1, x: 300, y: 445 },
+      { level: 2, x: 420, y: 515 },
+      { level: 3, x: 550, y: 575 },
+      { level: 4, x: 690, y: 582 },
+      { level: 5, x: 820, y: 548 },
+      { level: 6, x: 950, y: 508 },
+      { level: 7, x: 1085, y: 478 },
+      { level: 8, x: 1215, y: 440 },
+      { level: 9, x: 1315, y: 365 },
       { level: 10, x: 1160, y: 282 },
+    ],
+  },
+  // 第 4 區「美食料理街」（12 關）：從左下角的野餐桌出發，沿著石板路經過披薩窯、麵包攤、噴泉廣場，
+  // 一路往上到右上角的城堡與餐廳。座標是依 map-4.png 估算的（相鄰關卡約相距 110 ~ 140 像素），
+  // 如果圓盤沒有剛好落在石板路上，直接微調 x、y 即可。
+  '04': {
+    image: require('../../assets/images/worlds/map-4.png'),
+    nodes: [
+      { level: 1, x: 300, y: 805 },
+      { level: 2, x: 435, y: 800 },
+      { level: 3, x: 565, y: 775 },
+      { level: 4, x: 690, y: 725 },
+      { level: 5, x: 820, y: 675 },
+      { level: 6, x: 945, y: 625 },
+      { level: 7, x: 1070, y: 580 },
+      { level: 8, x: 1195, y: 525 },
+      { level: 9, x: 1310, y: 455 },
+      { level: 10, x: 1320, y: 345 },
+      { level: 11, x: 1200, y: 285 },
+      { level: 12, x: 1070, y: 260 },
     ],
   },
 };
