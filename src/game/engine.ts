@@ -3,30 +3,48 @@
 
 export type Dir = 0 | 1 | 2 | 3; // 0 = 上、1 = 右、2 = 下、3 = 左（順時針）
 // 前進、左轉、右轉、說話；第 4 區新增：拿（從食材箱拿食材）、放（放到料理台）、做食譜（執行「我的食譜」）
-export type Command = 'forward' | 'left' | 'right' | 'talk' | 'grab' | 'drop' | 'recipe';
+// 第 5 區新增：如果（條件成立才做「下一個方塊」）、否則（上一個「如果」不成立才做「下一個方塊」）
+export type Command = 'forward' | 'left' | 'right' | 'talk' | 'grab' | 'drop' | 'recipe' | 'if' | 'else';
 
 // 動物（說話的對象）。第 2 區「動物歡樂島」開始使用；第 3 區「海底珊瑚王國」新增海底夥伴。
 export type Animal =
   | 'monkey' | 'bird' | 'elephant' | 'lion' | 'deer' // 第 2 區
   | 'turtle' | 'clownfish' | 'dolphin' | 'jellyfish' | 'starfish' // 第 3 區
-  | 'oldchef' | 'baker' | 'pizzachef' | 'sweetchef' | 'cat'; // 第 4 區「美食料理街」的人物與小花貓
+  | 'oldchef' | 'baker' | 'pizzachef' | 'sweetchef' | 'cat' // 第 4 區「美食料理街」的人物與小花貓
+  | 'robot' | 'manager' | 'cashier'; // 第 5 區「奇妙超市城」：搬搬（夜間打掃機器人）、店長、收銀阿姨
 
 // 所有已登記的角色 id（legend 只能對應到這裡的 id，打錯字會被擋下來）
 export const ANIMAL_IDS: Animal[] = [
   'monkey', 'bird', 'elephant', 'lion', 'deer',
   'turtle', 'clownfish', 'dolphin', 'jellyfish', 'starfish',
   'oldchef', 'baker', 'pizzachef', 'sweetchef', 'cat',
+  'robot', 'manager', 'cashier',
 ];
 
 // 食材（第 4 區）：食材箱裡有拿不完的食材。拿（grab）要選食材，放（drop）放在料理台。
-export type Ingredient = 'tomato' | 'pepper' | 'flour' | 'cheese' | 'bread' | 'strawberry';
-export const INGREDIENT_IDS: Ingredient[] = ['tomato', 'pepper', 'flour', 'cheese', 'bread', 'strawberry'];
-// 料理台的種類（只影響外觀，規則都一樣）：盤子、攪拌盆、烤窯、餐桌
-export type StationKind = 'plate' | 'mixer' | 'oven' | 'table';
-export const STATION_KINDS: StationKind[] = ['plate', 'mixer', 'oven', 'table'];
+// 第 5 區「奇妙超市城」新增 6 種商品（同樣用「拿」與「放」，貨架就是食材箱）：牛奶、雞蛋、蘋果、麵條、果汁、餅乾
+export type Ingredient =
+  | 'tomato' | 'pepper' | 'flour' | 'cheese' | 'bread' | 'strawberry'
+  | 'milk' | 'egg' | 'apple' | 'noodle' | 'juice' | 'cookie';
+export const INGREDIENT_IDS: Ingredient[] = [
+  'tomato', 'pepper', 'flour', 'cheese', 'bread', 'strawberry',
+  'milk', 'egg', 'apple', 'noodle', 'juice', 'cookie',
+];
+// 料理台的種類（只影響外觀，規則都一樣）：盤子、攪拌盆、烤窯、餐桌；第 5 區新增收銀台、購物車
+export type StationKind = 'plate' | 'mixer' | 'oven' | 'table' | 'counter' | 'cart';
+export const STATION_KINDS: StationKind[] = ['plate', 'mixer', 'oven', 'table', 'counter', 'cart'];
 
-// 方塊下面的小標籤可以選的對象：說話選動物或人物，拿選食材
-export type Target = Animal | Ingredient;
+// 條件（第 5 區）：「如果」方塊下面的小標籤，檢查角色目前面對的情況
+//   free 前面有路　blocked 前面被擋住（障礙、水、角色、箱子、料理台或邊界）
+//   rightFree 右手邊有路　leftFree 左手邊有路（以角色面對的方向來看）
+//   holding 手上有東西　empty 手上沒有東西
+//   shelf 前面是食材箱（貨架）　counter 前面是料理台（收銀台）　person 前面是人物或動物
+export type Cond = 'free' | 'blocked' | 'rightFree' | 'leftFree' | 'holding' | 'empty' | 'shelf' | 'counter' | 'person';
+export const COND_IDS: Cond[] = ['free', 'blocked', 'rightFree', 'leftFree', 'holding', 'empty', 'shelf', 'counter', 'person'];
+export const isCond = (t: string | null | undefined): t is Cond => COND_IDS.includes(t as Cond);
+
+// 方塊下面的小標籤可以選的對象：說話選動物或人物，拿選食材，如果選條件
+export type Target = Animal | Ingredient | Cond;
 export const isIngredient = (t: string | null | undefined): t is Ingredient => INGREDIENT_IDS.includes(t as Ingredient);
 
 // 程式版面：由「空格」「重複區塊」「重複直到區塊」組成。區塊裡面也有空格。
@@ -69,6 +87,11 @@ export type LevelDef = {
   // 「我的食譜」：自己組一段可以重複使用的方塊。格子數就是陣列長度，可以預先放好方塊（找錯誤用）。
   // 食譜的格子編號接在主程式後面。要使用的關卡，allowed 要加上 'recipe'。
   recipe?: SlotNode[];
+  // ----- 第 5 區新增（選填）-----
+  condOptions?: Cond[]; // 「如果」方塊的條件選單
+  // 「今日貨架」：同一個程式要在好幾種擺法都過關。這裡放其他擺法的 grid（大小要和 grid 一樣；起點、旗子可以不同）。
+  // 主 grid 是第 1 種擺法；全部擺法都過關才算過關。
+  variants?: string[][];
 };
 
 export type Serve = { item: Ingredient; at: string };
@@ -158,6 +181,28 @@ export function checkLevel(level: LevelDef): string[] {
   }
   if (level.allowed.includes('recipe') && !level.recipe) problems.push('allowed 有 recipe，但沒有設定 recipe 格子');
   if (!level.allowed.includes('recipe') && level.recipe) problems.push('有 recipe 格子，但 allowed 沒有 recipe');
+  // ----- 第 5 區：條件與今日貨架（擺法）-----
+  if (level.condOptions && !level.allowed.includes('if')) problems.push('有 condOptions，但 allowed 沒有 if');
+  for (const c of level.condOptions ?? []) if (!COND_IDS.includes(c)) problems.push(`condOptions 的條件「${c}」尚未登記`);
+  (level.variants ?? []).forEach((grid, k) => {
+    const name = `第 ${k + 2} 種擺法`;
+    if (grid.length !== level.rows) problems.push(`${name}有 ${grid.length} 列，但 rows 是 ${level.rows}`);
+    grid.forEach((line, i) => {
+      if (line.length !== level.cols) problems.push(`${name}第 ${i + 1} 列有 ${line.length} 個字元，但 cols 是 ${level.cols}`);
+    });
+    const vflat = grid.join('');
+    if ((vflat.match(/S/g) ?? []).length !== 1) problems.push(`${name}的起點 S 必須剛好一個`);
+    if ((vflat.match(/F/g) ?? []).length !== 1) problems.push(`${name}的旗子 F 必須剛好一個`);
+    for (const sv of level.serves ?? []) {
+      if (!vflat.includes(sv.at)) problems.push(`${name}的訂單料理台「${sv.at}」不在棋盤上`);
+      const chs = Object.entries(crates).filter(([, ing]) => ing === sv.item).map(([ch]) => ch);
+      if (!chs.some((ch) => vflat.includes(ch))) problems.push(`${name}的訂單食材「${sv.item}」沒有食材箱`);
+    }
+    for (const t of level.talks ?? []) {
+      const chs = Object.entries(charMapOf(level)).filter(([, a]) => a === t).map(([ch]) => ch);
+      if (!chs.some((ch) => vflat.includes(ch))) problems.push(`${name}找不到要說話的「${t}」`);
+    }
+  });
   return problems;
 }
 
@@ -279,6 +324,8 @@ type State = {
   talkIdx: number;
   held: Ingredient | null; // 手上拿著的食材（一次只能拿一樣）
   serveIdx: number; // 訂單已經送出幾份
+  skip: number; // 接下來還要跳過幾個方塊（條件不成立時，跳過「如果」的下一個方塊）
+  lastCond: boolean | null; // 最近一個「如果」的結果（「否則」要用）
 };
 
 // win 過關　bump 撞到了　empty 沒有放指令　short 沒走到旗子　gems 到了旗子但還有寶石沒收集
@@ -289,6 +336,7 @@ type State = {
 // grabPick 沒選食材　grabNear 旁邊沒有那種食材箱　grabFace 沒有面向食材箱　grabWho 面前是別種食材箱
 // handsFull 手上已經有食材　dropEmpty 手上沒有東西可以放　dropNear 旁邊沒有料理台　dropFace 沒有面向料理台
 // dropOrder 這份料理不是送到這個料理台　dropWrong 食材不對　serves 還有訂單沒送完　recipeEmpty 食譜裡還沒放方塊
+// 以下是第 5 區新增：condPick 「如果」方塊還沒選條件
 export type Outcome =
   | 'win'
   | 'bump'
@@ -313,7 +361,8 @@ export type Outcome =
   | 'dropOrder'
   | 'dropWrong'
   | 'serves'
-  | 'recipeEmpty';
+  | 'recipeEmpty'
+  | 'condPick';
 
 // 失敗時畫面要顯示的名稱：
 // target / actual / expected 是說話的對象；item 小朋友選的食材、actualItem 面前的食材箱、expectedItem 訂單要的食材、held 手上的食材
@@ -330,10 +379,10 @@ export type FailInfo = {
 type StepFail =
   | 'bump' | 'talkPick' | 'talkNear' | 'talkFace' | 'talkWho' | 'talkOrder'
   | 'grabPick' | 'grabNear' | 'grabFace' | 'grabWho' | 'handsFull'
-  | 'dropEmpty' | 'dropNear' | 'dropFace' | 'dropOrder' | 'dropWrong';
+  | 'dropEmpty' | 'dropNear' | 'dropFace' | 'dropOrder' | 'dropWrong' | 'condPick';
 type Dropped = { item: Ingredient; row: number; col: number };
 type StepResult =
-  | { ok: true; state: State; talked?: Animal; grabbed?: Ingredient; dropped?: Dropped }
+  | { ok: true; state: State; talked?: Animal; grabbed?: Ingredient; dropped?: Dropped; skipped?: boolean; cond?: boolean }
   | { ok: false; state: State; outcome: StepFail; info?: FailInfo };
 
 function animalAt(p: ParsedLevel, row: number, col: number): Animal | undefined {
@@ -346,7 +395,49 @@ function stationAt(p: ParsedLevel, row: number, col: number): StationSpot | unde
   return p.stations.find((c) => c.row === row && c.col === col);
 }
 
+// 條件判斷：只看「角色目前面對的那一格」與手上的東西
+export function evalCond(level: LevelDef, p: ParsedLevel, st: State, cond: Cond): boolean {
+  const fr = st.row + DR[st.dir];
+  const fc = st.col + DC[st.dir];
+  const inside = fr >= 0 && fr < level.rows && fc >= 0 && fc < level.cols;
+  switch (cond) {
+    case 'free':
+      return inside && !p.blocked[fr][fc];
+    case 'blocked':
+      return !inside || p.blocked[fr][fc];
+    case 'rightFree':
+    case 'leftFree': {
+      const d = (cond === 'rightFree' ? (st.dir + 1) % 4 : (st.dir + 3) % 4) as Dir;
+      const sr = st.row + DR[d];
+      const sc = st.col + DC[d];
+      return sr >= 0 && sr < level.rows && sc >= 0 && sc < level.cols && !p.blocked[sr][sc];
+    }
+    case 'holding':
+      return st.held !== null;
+    case 'empty':
+      return st.held === null;
+    case 'shelf':
+      return inside && crateAt(p, fr, fc) !== undefined;
+    case 'counter':
+      return inside && stationAt(p, fr, fc) !== undefined;
+    case 'person':
+      return inside && animalAt(p, fr, fc) !== undefined;
+  }
+}
+
 function applyCommand(level: LevelDef, p: ParsedLevel, st: State, cmd: Command, target: Target | null): StepResult {
+  // 被跳過的方塊不執行。被跳過的「如果／否則」，它的下一個方塊也要一起跳過
+  if (st.skip > 0) {
+    return { ok: true, state: { ...st, skip: st.skip - 1 + (cmd === 'if' || cmd === 'else' ? 1 : 0) }, skipped: true };
+  }
+  if (cmd === 'if') {
+    if (!target || !isCond(target)) return { ok: false, state: st, outcome: 'condPick' };
+    const result = evalCond(level, p, st, target);
+    return { ok: true, state: { ...st, skip: result ? 0 : 1, lastCond: result }, cond: result };
+  }
+  if (cmd === 'else') {
+    return { ok: true, state: { ...st, skip: st.lastCond === true ? 1 : 0 } };
+  }
   if (cmd === 'left') return { ok: true, state: { ...st, dir: ((st.dir + 3) % 4) as Dir } };
   if (cmd === 'right') return { ok: true, state: { ...st, dir: ((st.dir + 1) % 4) as Dir } };
   if (cmd === 'recipe') return { ok: true, state: st }; // 食譜在 simulate / solveMin 裡展開，這裡不會執行到
@@ -399,7 +490,7 @@ function applyCommand(level: LevelDef, p: ParsedLevel, st: State, cmd: Command, 
   }
 
   // talk：先判斷有沒有選對象，再判斷面前、旁邊有沒有那隻動物
-  if (!target || isIngredient(target)) return { ok: false, state: st, outcome: 'talkPick' };
+  if (!target || isIngredient(target) || isCond(target)) return { ok: false, state: st, outcome: 'talkPick' };
   const who = target as Animal;
   const front = animalAt(p, fr, fc);
   if (front && front !== who) return { ok: false, state: st, outcome: 'talkWho', info: { target: who, actual: front } };
@@ -433,6 +524,8 @@ const startState = (level: LevelDef, p: ParsedLevel): State => ({
   talkIdx: 0,
   held: null,
   serveIdx: 0,
+  skip: 0,
+  lastCond: null,
 });
 
 // ---------- 執行 ----------
@@ -449,6 +542,8 @@ export type Frame = {
   grabbed?: Ingredient; // grab 成功時，拿到的食材
   dropped?: Dropped; // drop 成功時，放下的食材與料理台的位置
   failed?: boolean; // talk、grab、drop 失敗
+  cond?: boolean; // cmd 是 if 時，條件成立與否（畫面上可以閃一下 ✓ 或 ✗）
+  skipped?: boolean; // 這個方塊被條件跳過，沒有執行（角色不動，畫面只是把高亮移過去）
 };
 
 export type SimResult = { frames: Frame[]; outcome: Outcome; endPos: Pos; failInfo?: FailInfo };
@@ -493,6 +588,12 @@ export function simulate(level: LevelDef, values: (Command | null)[], parsed?: P
     // 做食譜：先顯示「呼叫食譜」，再依序執行食譜裡的方塊（食譜裡面不能再放食譜）
     if (cmd === 'recipe') {
       if (index >= recipeBase) return true;
+      if (st.skip > 0) {
+        // 條件不成立：整個「做食譜」被跳過
+        st = { ...st, skip: st.skip - 1 };
+        frames.push({ ...pushBase(index, 'recipe'), bumped: false, skipped: true });
+        return true;
+      }
       frames.push({ ...pushBase(index, 'recipe'), bumped: false });
       const body = Array.from({ length: recipeLen }, (_, j) => recipeBase + j);
       if (!body.some((i) => values[i] && values[i] !== 'recipe')) {
@@ -500,6 +601,7 @@ export function simulate(level: LevelDef, values: (Command | null)[], parsed?: P
         return false;
       }
       for (const i of body) if (!exec(i)) return false;
+      st = { ...st, skip: 0 }; // 食譜最後一格的「如果」不會影響食譜外面
       return true;
     }
 
@@ -513,10 +615,12 @@ export function simulate(level: LevelDef, values: (Command | null)[], parsed?: P
         ...(r.talked ? { talked: r.talked } : {}),
         ...(r.grabbed ? { grabbed: r.grabbed } : {}),
         ...(r.dropped ? { dropped: r.dropped } : {}),
+        ...(r.cond !== undefined ? { cond: r.cond } : {}),
+        ...(r.skipped ? { skipped: true } : {}),
       });
       return true;
     }
-    frames.push({ ...base, bumped: r.outcome === 'bump', ...(cmd === 'talk' || cmd === 'grab' || cmd === 'drop' ? { failed: true } : {}) });
+    frames.push({ ...base, bumped: r.outcome === 'bump', ...(cmd === 'talk' || cmd === 'grab' || cmd === 'drop' || cmd === 'if' ? { failed: true } : {}) });
     failOutcome = r.outcome;
     failInfo = r.info;
     return false;
@@ -537,6 +641,7 @@ export function simulate(level: LevelDef, values: (Command | null)[], parsed?: P
       repeatIndex += 1;
       for (let t = 0; t < count && !stopped; t++) {
         for (let i = 0; i < node.body.length && !stopped; i++) if (!exec(index + i)) stopped = true;
+        st = { ...st, skip: 0 };
       }
       index += node.body.length;
     } else {
@@ -549,6 +654,7 @@ export function simulate(level: LevelDef, values: (Command | null)[], parsed?: P
           break;
         }
         for (let i = 0; i < node.body.length && !stopped; i++) if (!exec(index + i)) stopped = true;
+        st = { ...st, skip: 0 };
       }
       index += node.body.length;
     }
@@ -581,32 +687,51 @@ export function starsFor(level: LevelDef, used: number, hintUsed: boolean): numb
   return hintUsed ? Math.min(stars, 2) : stars;
 }
 
+// ---------- 今日貨架（第 5 區）：同一個程式要在好幾種擺法都過關 ----------
+// variantLevels：把主 grid 和 variants 展開成好幾關（每一關只有一種擺法）。沒有 variants 的關卡回傳自己。
+export function variantLevels(level: LevelDef): LevelDef[] {
+  if (!level.variants?.length) return [level];
+  return [level, ...level.variants.map((grid) => ({ ...level, grid, variants: undefined }))];
+}
+
+// 在每一種擺法各執行一次。畫面上要依序播放，遇到第一個沒過關的擺法就停下來。
+export function simulateAll(level: LevelDef, values: (Command | null)[], options: SimOptions = {}): SimResult[] {
+  return variantLevels(level).map((lv) => simulate(lv, values, undefined, options));
+}
+
 // ---------- 驗證用：找出過關所需的最少指令數 ----------
 // 依序處理程式版面的每個區塊，並記住「走到這個區塊時的狀態」，所以空格再多也算得很快。
-// 說話對象只嘗試棋盤上有出現的角色；食材只嘗試棋盤上有食材箱的種類（選別的一定失敗，不影響最少指令數）。
+// 說話對象只嘗試棋盤上有出現的角色；食材只嘗試棋盤上有食材箱的種類（選別的一定失敗，不影響最少指令數）；
+// 條件只嘗試這一關 condOptions 裡的條件（沒設定就嘗試全部）。
 // 有「我的食譜」的關卡：先窮舉食譜裡的方塊，再算主程式，總數 = 主程式的方塊 + 食譜的方塊。
+// 有 variants 的關卡：每一種擺法各自獨立執行同一個程式（狀態是「每種擺法一個」），全部過關才算，
+// 「重複直到」在每一種擺法各自判斷是否到了旗子。
 type Option = { cmd: Command; target: Target | null };
 export type RecipeStep = Option;
 
 // recipeHint：有「我的食譜」的關卡，食譜的排法很多，完整窮舉很慢。
 // 給了 recipeHint（標準答案的食譜）時，只在這份食譜下找主程式最少要幾個方塊，答案 = 主程式 + 食譜的方塊數。
 export function solveMin(level: LevelDef, recipeHint?: (RecipeStep | null)[]): number | null {
-  const p = parseLevel(level);
-  const onBoard = [...new Set(p.animals.map((a) => a.animal))];
-  const crateItems = [...new Set(p.crates.map((c) => c.ingredient))];
+  const levels = variantLevels(level);
+  const ps = levels.map((lv) => parseLevel(lv));
+  const onBoard = [...new Set(ps.flatMap((p) => p.animals.map((a) => a.animal)))];
+  const crateItems = [...new Set(ps.flatMap((p) => p.crates.map((c) => c.ingredient)))];
+  const conds = level.condOptions ?? COND_IDS;
   const baseOptions: Option[] = [
     ...level.allowed.filter((c) => c === 'forward' || c === 'left' || c === 'right').map((cmd) => ({ cmd, target: null })),
     ...(level.allowed.includes('talk') ? onBoard.map((a) => ({ cmd: 'talk' as Command, target: a as Target })) : []),
     ...(level.allowed.includes('grab') ? crateItems.map((i) => ({ cmd: 'grab' as Command, target: i as Target })) : []),
     ...(level.allowed.includes('drop') ? [{ cmd: 'drop' as Command, target: null }] : []),
+    ...(level.allowed.includes('if') ? conds.map((c) => ({ cmd: 'if' as Command, target: c as Target })) : []),
+    ...(level.allowed.includes('else') ? [{ cmd: 'else' as Command, target: null }] : []),
   ];
   const INF = Infinity;
-  const goalReached = (s: State) => s.row === p.goal.row && s.col === p.goal.col;
+  const goalReachedOne = (i: number, s: State) => s.row === ps[i].goal.row && s.col === ps[i].goal.col;
 
   // 一個區塊裡所有可能的排法：每個空格可以空著，或放一個選項
   const assignments = (n: number, opts: Option[]): (Option | null)[][] => {
     let all: (Option | null)[][] = [[]];
-    for (let i = 0; i < n; i++) {
+    for (let k = 0; k < n; k++) {
       const next: (Option | null)[][] = [];
       for (const a of all) for (const o of [null, ...opts]) next.push([...a, o]);
       all = next;
@@ -614,69 +739,90 @@ export function solveMin(level: LevelDef, recipeHint?: (RecipeStep | null)[]): n
     return all;
   };
 
+  const stateKey = (s: State) =>
+    `${s.row},${s.col},${s.dir},${[...s.collected].sort().join('.')},${s.talkIdx},${s.held ?? '-'},${s.serveIdx},${s.skip},${s.lastCond}`;
+
   // recipeBody 是這一輪假設的食譜內容（沒有食譜的關卡是 null）。回傳主程式最少要幾個方塊。
   const solveMain = (recipeBody: (Option | null)[] | null): number => {
     const memo = new Map<string, number>();
-    const key = (i: number, s: State) =>
-      `${i}|${s.row},${s.col},${s.dir},${[...s.collected].sort().join('.')},${s.talkIdx},${s.held ?? '-'},${s.serveIdx}`;
     const useRecipe = recipeBody !== null && recipeBody.some((o) => o !== null);
     const options: Option[] = useRecipe ? [...baseOptions, { cmd: 'recipe', target: null }] : baseOptions;
 
-    const stepOption = (s: State, o: Option): State | null => {
+    // 第 v 種擺法的一個選項
+    const stepOne = (v: number, s: State, o: Option): State | null => {
       if (o.cmd === 'recipe') {
+        if (s.skip > 0) return { ...s, skip: s.skip - 1 };
         let cur: State | null = s;
         for (const b of recipeBody ?? []) {
-          if (!b || !cur) continue;
-          cur = stepOption(cur, b);
+          if (!b) continue;
+          if (!cur) return null;
+          cur = stepOne(v, cur, b);
         }
-        return cur;
+        return cur ? { ...cur, skip: 0 } : null;
       }
-      const r = applyCommand(level, p, s, o.cmd, o.target);
+      const r = applyCommand(levels[v], ps[v], s, o.cmd, o.target);
       return r.ok ? r.state : null;
     };
-
-    const runBody = (s: State, body: (Option | null)[]): State | null => {
+    const runOne = (v: number, s: State, body: (Option | null)[]): State | null => {
       let cur: State | null = s;
       for (const o of body) {
         if (!o) continue;
         if (!cur) return null;
-        cur = stepOption(cur, o);
+        cur = stepOne(v, cur, o);
       }
-      return cur;
+      return cur ? { ...cur, skip: 0 } : null; // 每一輪結束，清掉最後一格「如果」留下的跳過
     };
+    // 所有擺法一起
+    const mapAll = (S: State[], f: (v: number, s: State) => State | null): State[] | null => {
+      const out: State[] = [];
+      for (let v = 0; v < S.length; v++) {
+        const r = f(v, S[v]);
+        if (!r) return null;
+        out.push(r);
+      }
+      return out;
+    };
+    const finishedAll = (S: State[]) => S.every((s, v) => isFinished(levels[v], ps[v], s));
 
-    const best = (i: number, s: State): number => {
-      if (i === level.layout.length) return isFinished(level, p, s) ? 0 : INF;
-      const k = key(i, s);
+    const best = (i: number, S: State[]): number => {
+      if (i === level.layout.length) return finishedAll(S) ? 0 : INF;
+      const k = i + '|' + S.map(stateKey).join('#');
       const hit = memo.get(k);
       if (hit !== undefined) return hit;
       const node = level.layout[i];
       let result = INF;
 
       if (node.type === 'slot') {
-        result = best(i + 1, s);
+        result = best(i + 1, S);
         for (const o of options) {
-          const r = stepOption(s, o);
+          const r = mapAll(S, (v, s) => stepOne(v, s, o));
           if (r) result = Math.min(result, 1 + best(i + 1, r));
         }
       } else {
         for (const body of assignments(node.body.length, options)) {
           const used = body.filter((b) => b !== null).length;
           if (used === 0) {
-            result = Math.min(result, best(i + 1, s));
+            result = Math.min(result, best(i + 1, S));
             continue;
           }
           if (node.type === 'repeat') {
             for (const count of node.choose ? REPEAT_CHOICES : [node.times]) {
-              let cur: State | null = s;
-              for (let t = 0; t < count && cur; t++) cur = runBody(cur, body);
-              if (cur) result = Math.min(result, used + best(i + 1, cur));
+              const r = mapAll(S, (v, s) => {
+                let cur: State | null = s;
+                for (let t = 0; t < count && cur; t++) cur = runOne(v, cur, body);
+                return cur;
+              });
+              if (r) result = Math.min(result, used + best(i + 1, r));
             }
           } else {
-            let cur: State | null = s;
-            let rounds = 0;
-            while (cur && !goalReached(cur) && rounds++ < UNTIL_MAX_ROUNDS) cur = runBody(cur, body);
-            if (cur && goalReached(cur)) result = Math.min(result, used + best(i + 1, cur));
+            // 重複直到：每一種擺法各自重複，直到自己的旗子
+            const r = mapAll(S, (v, s) => {
+              let cur: State | null = s;
+              let rounds = 0;
+              while (cur && !goalReachedOne(v, cur) && rounds++ < UNTIL_MAX_ROUNDS) cur = runOne(v, cur, body);
+              return cur && goalReachedOne(v, cur) ? cur : null;
+            });
+            if (r) result = Math.min(result, used + best(i + 1, r));
           }
         }
       }
@@ -684,7 +830,7 @@ export function solveMin(level: LevelDef, recipeHint?: (RecipeStep | null)[]): n
       return result;
     };
 
-    return best(0, startState(level, p));
+    return best(0, levels.map((lv, v) => startState(lv, ps[v])));
   };
 
   let answer: number;

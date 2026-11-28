@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { View } from 'react-native';
 
 import { Text } from '../app-text';
@@ -12,13 +13,55 @@ export const COMMAND_COLORS: Record<Command, { face: string; edge: string }> = {
   grab: { face: '#F0506E', edge: '#C23352' }, // 拿（第 4 區）：紅粉
   drop: { face: '#14B8A6', edge: '#0E8F82' }, // 放（第 4 區）：青綠
   recipe: { face: '#B5835A', edge: '#8A5E3B' }, // 食譜（第 4 區）：木頭棕
+  if: { face: '#FFD84A', edge: '#D9A400' }, // 如果（第 5 區）：檸檬黃（比「右轉」的橘更淡更黃）
+  else: { face: '#7C93B3', edge: '#566C8C' }, // 否則（第 5 區）：灰藍
 };
 
 // 指令圖示：用 View 畫的箭頭（前進＝向上、左轉＝向左彎、右轉＝向右彎）
 // 第 4 區：拿＝箱子裡拿出東西（箭頭向上）、放＝東西放到盤子上（箭頭向下）、食譜＝翻開的食譜本
+// 第 5 區：如果＝分岔路（左邊那條亮、右邊暗）、否則＝分岔路（右邊那條亮、左邊暗）
 export function CommandIcon({ cmd, size, color = '#FFFFFF' }: { cmd: Command; size: number; color?: string }) {
   const s = size;
   const clear = 'transparent';
+
+  // 如果／否則：一根往上的樹幹，分成左右兩條路，各接一個向上的箭頭；成立走的那一條亮、另一條暗
+  if (cmd === 'if' || cmd === 'else') {
+    const ink = cmd === 'if' ? '#5A3E00' : color; // 黃底上用深色圖示才看得清楚
+    const dim = cmd === 'if' ? 'rgba(90,62,0,0.3)' : 'rgba(255,255,255,0.38)';
+    const leftOn = cmd === 'if';
+    const branch = (isLeft: boolean) => {
+      const on = isLeft === leftOn;
+      const c = on ? ink : dim;
+      const cx = isLeft ? 0.26 : 0.74; // 這條路的中心位置
+      return (
+        <Fragment key={isLeft ? 'bl' : 'br'}>
+          <View style={{ position: 'absolute', left: (cx - 0.06) * s, top: 0.36 * s, width: 0.12 * s, height: 0.24 * s, backgroundColor: c }} />
+          <View
+            style={{
+              position: 'absolute',
+              left: (cx - 0.17) * s,
+              top: 0.1 * s,
+              width: 0,
+              height: 0,
+              borderLeftWidth: 0.17 * s,
+              borderRightWidth: 0.17 * s,
+              borderBottomWidth: 0.26 * s,
+              borderLeftColor: clear,
+              borderRightColor: clear,
+              borderBottomColor: c,
+            }}
+          />
+        </Fragment>
+      );
+    };
+    return (
+      <View style={{ width: s, height: s }}>
+        <View style={{ position: 'absolute', left: 0.44 * s, top: 0.7 * s, width: 0.12 * s, height: 0.22 * s, backgroundColor: ink }} />
+        <View style={{ position: 'absolute', left: 0.2 * s, top: 0.58 * s, width: 0.6 * s, height: 0.12 * s, borderRadius: 0.04 * s, backgroundColor: ink }} />
+        {[branch(true), branch(false)]}
+      </View>
+    );
+  }
 
   // 說話：白色對話框 + 三個點 + 左下角的小尾巴
   if (cmd === 'talk') {
@@ -182,8 +225,8 @@ type Props = {
 // 指令方塊：圓角色塊 + 箭頭圖示，立體感與其他按鈕一致。
 export function CommandBlock({ cmd, size, label, glow }: Props) {
   const c = COMMAND_COLORS[cmd];
-  const edge = Math.max(3, size * 0.07);
-  const iconSize = label ? size * 0.58 : size * 0.72;
+  const edge = Math.max(2, size * 0.05); // 立體邊緣再薄一點，內邊界縮小
+  const iconSize = label ? size * 0.52 : size * 0.78;
 
   return (
     <View
@@ -208,7 +251,7 @@ export function CommandBlock({ cmd, size, label, glow }: Props) {
         {label ? (
           <Text
             allowFontScaling={false}
-            style={{ color: '#FFFFFF', fontSize: size * 0.17, fontWeight: '900', includeFontPadding: false, marginTop: -size * 0.04 }}>
+            style={{ color: cmd === 'if' ? '#5A3E00' : '#FFFFFF', fontSize: size * 0.24, fontWeight: '900', includeFontPadding: false, marginTop: -size * 0.02 }}>
             {label}
           </Text>
         ) : null}

@@ -1,0 +1,37 @@
+這是要手動加進 C:\playcode\CodingPlanetJourney\src\i18n\zh-TW.ts 的內容（不要整個覆蓋，你的檔案裡有團隊後來加的文字）。
+共兩處：
+
+【1】在 welcome 區塊裡，加一行 minigame：
+
+  welcome: {
+    start: '開始冒險',
+    settings: '設定',
+    logoLabel: 'CodingPlanetJourney',
+    minigame: '小遊戲',          // ← 新增這一行
+  },
+
+【2】在整個物件裡新增一個 memory 區塊（放在 common 區塊前面即可）：
+
+  // ---------- 記憶卡牌小遊戲 ----------
+  memory: {
+    title: '記憶卡牌',
+    groupName: (n: number) => `第 ${n} 組`,
+    levelLabel: (n: number) => `第 ${n} 關`,
+    mistakes: (n: number) => `翻錯 ${n} 次`,
+    mistakesShort: (n: number) => `${n} 次`,
+    best: '最佳',
+    none: '尚無',
+    memorize: '記住牌面！',
+    replay: '重玩',
+    back: '返回',
+    next: '下一關',
+    seeResults: '看成績',
+    again: '再玩一次',
+    win: '全部配對成功！',
+    newBest: '新紀錄！',
+    thisTime: '這次',
+    bestRecord: '最佳紀錄',
+    summaryTitle: (n: number) => `第 ${n} 組成績`,
+    total: '合計',
+    comingSoon: '準備中',
+  },

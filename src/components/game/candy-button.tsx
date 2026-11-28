@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { playSfx } from '../../audio/sound';
@@ -9,10 +10,11 @@ type Props = {
   onPress: () => void;
   variant?: 'primary' | 'secondary';
   accessibilityLabel?: string;
+  icon?: ReactNode; // 選填：有給圖示時，按鈕顯示圖示而不顯示文字（例如上鎖的按鈕只顯示鎖頭）
 };
 
 // 卡通立體按鈕：按下時按鈕面下沉，底部厚度縮小，整體高度不變，不會讓版面跳動。
-export function CandyButton({ label, onPress, variant = 'primary', accessibilityLabel }: Props) {
+export function CandyButton({ label, onPress, variant = 'primary', accessibilityLabel, icon }: Props) {
   const colors = variant === 'primary' ? candy.primary : candy.secondary;
   const isPrimary = variant === 'primary';
 
@@ -33,11 +35,13 @@ export function CandyButton({ label, onPress, variant = 'primary', accessibility
         },
       ]}>
       <View style={[styles.face, { backgroundColor: colors.face }]}>
-        <Text
-          numberOfLines={1}
-          style={[styles.label, isPrimary ? styles.labelPrimary : styles.labelSecondary]}>
-          {label}
-        </Text>
+        {icon ?? (
+          <Text
+            numberOfLines={1}
+            style={[styles.label, isPrimary ? styles.labelPrimary : styles.labelSecondary]}>
+            {label}
+          </Text>
+        )}
       </View>
     </Pressable>
   );

@@ -2,11 +2,15 @@ import type { ReactNode } from 'react';
 import { Animated, Image, View } from 'react-native';
 
 import { INGREDIENT_IMAGES } from '../../../data/world-themes';
-import { type Ingredient, type Target, isIngredient } from '../../../game/engine';
+import { type Cond, type Ingredient, type Target, isCond, isIngredient } from '../../../game/engine';
 import { strings } from '../../../i18n';
 
-// 方塊下面的小標籤、選單、失敗提示用的名稱：食材或動物（人物）
-export const targetName = (t: Target): string => (isIngredient(t) ? strings.ingredients[t] : strings.animals[t]);
+// 方塊下面的小標籤、選單、失敗提示用的名稱：食材、動物（人物），或「如果」的條件（第 5 區；小標籤很窄，這裡給短名）
+export const targetName = (t: Target): string =>
+  isIngredient(t) ? strings.ingredients[t] : isCond(t) ? strings.game.condsShort[t] : strings.animals[t];
+
+// 「如果」選單裡顯示的完整句子，例如「前面被擋住」
+export const condFullName = (c: Cond): string => strings.game.conds[c];
 
 // 食材圖示。有在 world-themes.ts 的 INGREDIENT_IMAGES 填圖片就顯示圖片，
 // 沒有就用下面程式畫的簡易版。座標是 0 ~ 1 的比例（0.5 = 正中間），參數依序是：中心 x、中心 y、寬、高、顏色。
@@ -87,6 +91,48 @@ const DRAW: Record<Ingredient, (s: number) => ReactNode> = {
     blob(s, 0.68, 0.54, 0.06, 0.06, '#FFE066', {}, 'seed3'),
     blob(s, 0.44, 0.66, 0.06, 0.06, '#FFE066', {}, 'seed4'),
     blob(s, 0.58, 0.72, 0.06, 0.06, '#FFE066', {}, 'seed5'),
+  ],
+  // ---------- 第 5 區「奇妙超市城」的商品（美術圖片到位前的簡易版；圖片填在 world-themes.ts 的 INGREDIENT_IMAGES） ----------
+  // 牛奶：白色紙盒、藍色盒頂、紅色標籤
+  milk: (s) => [
+    blob(s, 0.5, 0.6, 0.5, 0.66, '#FFFFFF', { borderRadius: s * 0.05, borderWidth: Math.max(2, s * 0.03), borderColor: '#CFE3F7' }, 'box'),
+    blob(s, 0.5, 0.26, 0.5, 0.18, '#5AA9F0', { borderRadius: s * 0.04 }, 'top'),
+    blob(s, 0.5, 0.58, 0.28, 0.22, '#F0506E', { borderRadius: s * 0.04 }, 'label'),
+    blob(s, 0.5, 0.58, 0.12, 0.12, '#FFFFFF', {}, 'drop'),
+  ],
+  // 雞蛋：米白色的蛋、一點高光
+  egg: (s) => [
+    blob(s, 0.5, 0.58, 0.56, 0.7, '#FFF1D6', { borderWidth: Math.max(2, s * 0.03), borderColor: '#E9C98F' }, 'body'),
+    blob(s, 0.38, 0.42, 0.1, 0.16, '#FFFFFF', { transform: [{ rotate: '20deg' }] }, 'shine'),
+  ],
+  // 蘋果：紅色圓身體、棕色的梗、綠色的葉子
+  apple: (s) => [
+    blob(s, 0.5, 0.6, 0.78, 0.7, '#E5383B', {}, 'body'),
+    blob(s, 0.34, 0.46, 0.14, 0.1, '#FF8A8C', { transform: [{ rotate: '-30deg' }] }, 'shine'),
+    blob(s, 0.5, 0.24, 0.07, 0.18, '#7A4B22', {}, 'stem'),
+    blob(s, 0.64, 0.22, 0.26, 0.12, '#3DA14A', { transform: [{ rotate: '-20deg' }] }, 'leaf'),
+  ],
+  // 麵條：白色的碗、黃色的麵條
+  noodle: (s) => [
+    blob(s, 0.5, 0.42, 0.7, 0.14, '#F5C84C', {}, 'n1'),
+    blob(s, 0.5, 0.5, 0.64, 0.12, '#FFD966', {}, 'n2'),
+    blob(s, 0.5, 0.68, 0.8, 0.44, '#FFFFFF', { borderWidth: Math.max(2, s * 0.03), borderColor: '#F0506E' }, 'bowl'),
+    blob(s, 0.5, 0.84, 0.36, 0.08, '#F0506E', {}, 'foot'),
+  ],
+  // 果汁：橘色的盒子、吸管
+  juice: (s) => [
+    blob(s, 0.5, 0.62, 0.52, 0.64, '#FF9F1C', { borderRadius: s * 0.05 }, 'box'),
+    blob(s, 0.5, 0.64, 0.3, 0.26, '#FFE29A', { borderRadius: s * 0.1 }, 'label'),
+    blob(s, 0.62, 0.2, 0.07, 0.3, '#14B8A6', { transform: [{ rotate: '18deg' }] }, 'straw'),
+  ],
+  // 餅乾：金黃色的圓餅、巧克力豆
+  cookie: (s) => [
+    blob(s, 0.5, 0.55, 0.78, 0.78, '#E0A458', { borderWidth: Math.max(2, s * 0.03), borderColor: '#B87D34' }, 'body'),
+    blob(s, 0.36, 0.42, 0.12, 0.12, '#5B3A1E', {}, 'c1'),
+    blob(s, 0.62, 0.4, 0.1, 0.1, '#5B3A1E', {}, 'c2'),
+    blob(s, 0.5, 0.58, 0.12, 0.12, '#5B3A1E', {}, 'c3'),
+    blob(s, 0.34, 0.68, 0.1, 0.1, '#5B3A1E', {}, 'c4'),
+    blob(s, 0.66, 0.68, 0.12, 0.12, '#5B3A1E', {}, 'c5'),
   ],
 };
 

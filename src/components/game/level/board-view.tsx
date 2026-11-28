@@ -116,7 +116,35 @@ function Obstacle({ cell, theme }: { cell: number; theme: WorldTheme }) {
   if (theme.obstacle === 'bush') return <Bush cell={cell} />;
   if (theme.obstacle === 'coral') return <Coral cell={cell} />;
   if (theme.obstacle === 'planter') return <Planter cell={cell} />;
+  if (theme.obstacle === 'shelf') return <Shelf cell={cell} />;
   return <Rock cell={cell} />;
+}
+
+// 貨架（第 5 區）：木頭架子，上下兩層擺著牛奶、蘋果、餅乾等彩色商品
+function Shelf({ cell }: { cell: number }) {
+  const s = cell * 0.9;
+  const item = (cx: number, cy: number, w: number, h: number, color: string, key: string, radius = 0.06) => (
+    <View key={key} style={{ position: 'absolute', left: (cx - w / 2) * s, top: (cy - h / 2) * s, width: w * s, height: h * s, borderRadius: radius * s, backgroundColor: color }} />
+  );
+  return (
+    <View style={{ width: s, height: s }}>
+      <View style={{ position: 'absolute', left: s * 0.08, top: s * 0.88, width: s * 0.84, height: s * 0.08, borderRadius: s * 0.04, backgroundColor: 'rgba(0,0,0,0.18)' }} />
+      {/* 架子的框 */}
+      <View style={{ position: 'absolute', left: s * 0.06, top: s * 0.06, width: s * 0.88, height: s * 0.82, borderRadius: s * 0.08, backgroundColor: '#B9814B' }} />
+      <View style={{ position: 'absolute', left: s * 0.12, top: s * 0.12, width: s * 0.76, height: s * 0.7, borderRadius: s * 0.05, backgroundColor: '#8A5A2B' }} />
+      {/* 上層：牛奶、蘋果、果汁 */}
+      {item(0.27, 0.3, 0.16, 0.26, '#FFFFFF', 'm1')}
+      {item(0.27, 0.22, 0.16, 0.08, '#5AA9F0', 'm1t')}
+      {item(0.5, 0.34, 0.2, 0.2, '#E5383B', 'a1', 0.1)}
+      {item(0.73, 0.3, 0.16, 0.26, '#FF9F1C', 'j1')}
+      <View style={{ position: 'absolute', left: s * 0.12, top: s * 0.45, width: s * 0.76, height: s * 0.05, backgroundColor: '#D9A566' }} />
+      {/* 下層：餅乾、麵條、雞蛋 */}
+      {item(0.27, 0.64, 0.2, 0.2, '#E0A458', 'k1', 0.1)}
+      {item(0.5, 0.66, 0.16, 0.22, '#F5C84C', 'n1')}
+      {item(0.73, 0.68, 0.18, 0.16, '#FFF1D6', 'e1', 0.08)}
+      <View style={{ position: 'absolute', left: s * 0.12, top: s * 0.78, width: s * 0.76, height: s * 0.05, backgroundColor: '#D9A566' }} />
+    </View>
+  );
 }
 
 function Rock({ cell }: { cell: number }) {

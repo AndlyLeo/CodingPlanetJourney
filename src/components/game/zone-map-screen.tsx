@@ -277,11 +277,15 @@ function ZoneMap({ worldId, map }: { worldId: string; map: WorldMapDef }) {
 
       <View style={{ position: 'absolute', top: marginTop, right: marginRight, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <StarProgress stars={total} total={starsOfWorld(worldId)} height={gearSize} barWidth={barWidth} />
-        <GearButton size={gearSize} accessibilityLabel={strings.settings.title} onPress={() => router.push('/settings')} />
+        <GearButton
+          size={gearSize}
+          accessibilityLabel={strings.settings.title}
+          onPress={() => router.push({ pathname: '/settings', params: { world: worldId } })}
+        /> 
       </View>
 
-      <View style={{ position: 'absolute', right: marginRight, bottom: marginBottom }}>
-        <BackIconButton size={backSize} accessibilityLabel={strings.common.back} onPress={goBack} />
+      <View style={{ position: 'absolute', left: insets.left + 12, top: insets.top + 10 }}>
+        <BackIconButton size={48} accessibilityLabel={strings.common.back} onPress={goBack} />
       </View>
 
       {notice && (

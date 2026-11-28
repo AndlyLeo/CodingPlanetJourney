@@ -22,23 +22,28 @@ import { characters } from '../../../data/characters';
 import { levelCountOf } from '../../../data/level-defs';
 import { getTheme } from '../../../data/world-themes';
 import {
+  COND_IDS,
   type Animal,
   type Command,
+  type Cond,
   type FailInfo,
   type Ingredient,
   type LevelDef,
   type Outcome,
   REPEAT_CHOICES,
+  type SimResult,
   type Target,
   initialTimes,
+  isCond,
   isIngredient,
   parseLevel,
   presetTargets,
   presetValues,
-  simulate,
+  simulateAll,
   slotCount,
   starsFor,
   usedBlocks,
+  variantLevels,
 } from '../../../game/engine';
 import { strings } from '../../../i18n';
 import { loadSelectedCharacterId } from '../../../storage/character-storage';
@@ -46,13 +51,14 @@ import { recordLevelResult } from '../../../storage/progress-storage';
 import { hasSeenHowTo, loadVoiceEnabled, markHowToSeen } from '../../../storage/settings-storage';
 import { candy } from '../../../theme/candy';
 import { BackIconButton } from '../back-icon-button';
+import { ChevronButton } from '../chevron-button';  //新增
 import { CandyButton } from '../candy-button';
 import { OutlinedStar } from '../outlined-star';
 import { AnimalIcon } from './animal-icon';
 import { BoardView } from './board-view';
 import { CommandBlock } from './command-block';
 import { HeroView } from './hero-view';
-import { HeldItem, IngredientIcon, targetName } from './ingredient-icon';
+import { HeldItem, IngredientIcon, condFullName, targetName } from './ingredient-icon';
 import { OrderStrip } from './order-strip';
 import { PaletteBlock } from './palette-block';
 import { SpeakerIcon } from './speaker-icon';
@@ -65,6 +71,9 @@ const MARGIN = 12;
 const STEP_MS = 320; // 角色走一格的時間420
 const TURN_MS = 320; // 轉彎的停留時間
 const FAIL_MS = 1500; // 失敗提示顯示的時間
+// 執行速度：1 倍、2 倍、4 倍。小朋友按「速度」按鈕輪流切換，執行到一半也可以切換；換關卡後仍然維持這次選的速度。
+const SPEEDS = [1, 2, 4] as const;
+let lastSpeedIdx = 0;
 
 type Phase = 'edit' | 'running' | 'won';
 type Rect = { x: number; y: number; w: number; h: number };
@@ -114,7 +123,9 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
   const insets = useSafeAreaInsets();
   const { width: W, height: H } = useWindowDimensions();
 
-  const parsed = useMemo(() => parseLevel(def), [def]);
+  // 第 5 區「今日貨架」：同一個程式要在好幾種擺法都過關；沒有 variants 的關卡只有一種（和以前一樣）
+  const levels = useMemo(() => variantLevels(def), [def]);
+  const parsedList = useMemo(() => levels.map((lv) => parseLevel(lv)), [levels]);
   const text = levelTextOf(worldId, level);
   const storyLine = text ? `${strings.game.levelLabel(level)}，${text.title}。${text.story}` : '';
   const theme = useMemo(() => getTheme(worldId), [worldId]);
@@ -128,6 +139,9 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
     ...(def.allowed.includes('grab') ? [strings.game.howToGrab] : []),
     ...(def.allowed.includes('drop') ? [strings.game.howToDrop] : []),
     ...(def.allowed.includes('recipe') ? [strings.game.howToRecipe] : []),
+    ...(def.allowed.includes('if') ? [strings.game.howToIf] : []),
+    ...(def.allowed.includes('else') ? [strings.game.howToElse] : []),
+    ...(levels.length > 1 ? [strings.game.howToVariants] : []),
   ];
   const recipeBase = slotCount(def.layout); // 「我的食譜」的格子編號從這裡開始
 
@@ -139,6 +153,8 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
   const [facing, setFacing] = useState<1 | -1>(1);
   const [charImage, setCharImage] = useState<ImageSourcePropType | undefined>();
   const [notice, setNotice] = useState<string | null>(null);
+  const [palW, setPalW] = useState(0); // 指令區的寬度
+  const [palStart, setPalStart] = useState(0); // 目前顯示從第幾個指令開始
   const [hintOpen, setHintOpen] = useState(false);
   const [voiceOn, setVoiceOn] = useState(true); // 設定中是否開啟語音說明（預設開啟）
   const [hintRevealed, setHintRevealed] = useState(false); // 是否已看了「這一關的提示」
@@ -149,13 +165,20 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
   const [times, setTimes] = useState<number[]>(() => initialTimes(def.layout)); // 每個「重複」區塊選的次數
   const [speech, setSpeech] = useState<{ animal: Animal; text: string } | null>(null); // 動物正在說的話
   const [pickSlot, setPickSlot] = useState<number | null>(null); // 正在為哪個說話（或拿）方塊選對象
-  const [pickKind, setPickKind] = useState<'talk' | 'grab'>('talk'); // 選單要列出說話對象，還是食材
+  const [pickKind, setPickKind] = useState<'talk' | 'grab' | 'cond'>('talk'); // 選單要列出說話對象、食材，還是「如果」的條件
+  const [viewIndex, setViewIndex] = useState(0); // 棋盤正在顯示第幾種擺法（0 起算）
+  const [passed, setPassed] = useState<boolean[]>([]); // 執行時，已經過關的擺法
+  const [condMark, setCondMark] = useState<{ slot: number; ok: boolean } | null>(null); // 「如果」執行時閃一下 ✓ 或 ✗
   const [held, setHeld] = useState<Ingredient | null>(null); // 角色手上拿著的食材（第 4 區起）
   const [placed, setPlaced] = useState<{ item: Ingredient; row: number; col: number }[]>([]); // 已經放到料理台上的食材
 
   const mountedRef = useRef(true);
   const phaseRef = useRef<Phase>('edit');
+  const [speedIdx, setSpeedIdx] = useState(lastSpeedIdx);
+  const speedRef = useRef<number>(SPEEDS[lastSpeedIdx]); // 目前的速度倍率（給執行中的函式讀最新值）
+  const wait = (ms: number) => sleep(ms / speedRef.current); // 會跟著速度縮短的等待
   const valuesRef = useRef(values);
+  const variantRef = useRef(0); // 目前顯示的擺法（給執行中的函式讀最新值）
   const slotRefs = useRef<(View | null)[]>([]);
   const rootRef = useRef<View>(null);
   const origin = useRef({ x: 0, y: 0 });
@@ -207,22 +230,38 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
   const edgeV = Math.max(insets.top, insets.bottom) + 4;
   const topBarH = Math.round(Math.min(84, Math.max(64, H * 0.19)));
   const contentW = W - edgeX * 2;
-  const contentH = H - edgeV * 2 - topBarH + 25;  //const contentH = H - edgeV * 2 - topBarH;
+  const contentH = H - edgeV * 2 - topBarH + 35;  //const contentH = H - edgeV * 2 - topBarH;
   const boardCol = contentW * 0.47;
   // 有訂單的關卡，棋盤上方要留一條訂單條的高度
   const orderH = def.serves ? Math.round(Math.min(54, Math.max(36, topBarH * 0.58))) : 0;
   const orderGap = def.serves ?3 : 0;
-  const cell = Math.floor(Math.min(boardCol / def.cols, (contentH - orderH - orderGap) / def.rows, H * 0.2));
+  // 有多種擺法的關卡，棋盤上方還要留一排「擺法」小標籤
+  const tabsH = levels.length > 1 ? Math.round(Math.min(34, Math.max(26, topBarH * 0.4))) : 0;
+  const tabsGap = levels.length > 1 ? 3 : 0;
+  const cell = Math.floor(Math.min(boardCol / def.cols, (contentH - orderH - orderGap - tabsH - tabsGap) / def.rows, H * 0.2));
   const rightW = contentW - boardCol - MARGIN;
   const slotSize = Math.round(Math.min(50, Math.max(36, (rightW - 16) / 7.6)));
   const palSize = Math.round(Math.min(86, Math.max(58, slotSize * 1.2)));
-  const backSize = Math.round(Math.min(56, Math.max(54, topBarH * 0.7)));
+  // 指令區：一行放得下就全部顯示；放不下，兩側出現 < > 箭頭，一次翻一頁
+  const palGap = 6;
+  const palArrow = Math.max(32, Math.round(palSize * 0.3));
+  const palInner = palW - 6; // 扣掉框的邊框與內邊界（borderWidth 2 + padding 4，左右各一次）
+  const palBlock = palSize + palGap;
+  const palFitAll = palW > 0 && def.allowed.length * palBlock - palGap <= palInner;
+  const palUsable = palFitAll ? palInner : palInner - (palArrow + palGap) * 1.4;
+  const palPerPage = Math.max(1, Math.floor((palUsable + palGap) / palBlock));
+  const palMaxStart = Math.max(0, def.allowed.length - palPerPage);
+  const palFrom = Math.min(palStart, palMaxStart);
+  const palShown = palFitAll || palW === 0 ? def.allowed : def.allowed.slice(palFrom, palFrom + palPerPage);
+
+  const backSize = Math.round(Math.min(56, Math.max(50, topBarH * 0.7)));
   const titleFont = Math.round(topBarH * 0.3);
-  const storyFont = Math.round(topBarH * 0.2);
+  const storyFont = Math.round(topBarH * 0.23);
 
   // 角色回到起點
   const resetHero = () => {
-    pos.setValue({ x: parsed.start.col * cell, y: parsed.start.row * cell });
+    const start = parsedList[variantRef.current].start;
+    pos.setValue({ x: start.col * cell, y: start.row * cell });
     setHeroDir(def.startDir);
     setFacing(1);
     setCollected([]);
@@ -234,6 +273,13 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
   useEffect(() => {
     resetHero();
   }, [cell]);
+
+  // 切換棋盤顯示的擺法（編輯時小朋友可以點小標籤預覽；執行時由程式依序切換）
+  const switchVariant = (k: number) => {
+    variantRef.current = k;
+    setViewIndex(k);
+    resetHero();
+  };
 
   // ---------- 拖曳 ----------
   const measureSlot = (view: View | null) =>
@@ -266,10 +312,17 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
     // 放進說話（或拿）方塊：只有一個選項就直接選好；有多個選項就跳出選單讓小朋友選
     const talkOptions = def.talkOptions ?? [];
     const grabOptions = def.grabOptions ?? [];
+    const condOptions: Cond[] = def.condOptions ?? COND_IDS;
     setTargets((prev) => {
       const next = [...prev];
       next[index] =
-        cmd === 'talk' && talkOptions.length === 1 ? talkOptions[0] : cmd === 'grab' && grabOptions.length === 1 ? grabOptions[0] : null;
+        cmd === 'talk' && talkOptions.length === 1
+          ? talkOptions[0]
+          : cmd === 'grab' && grabOptions.length === 1
+            ? grabOptions[0]
+            : cmd === 'if' && condOptions.length === 1
+              ? condOptions[0]
+              : null;
       return next;
     });
     if (cmd === 'talk' && talkOptions.length > 1) {
@@ -278,6 +331,10 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
     }
     if (cmd === 'grab' && grabOptions.length > 1) {
       setPickKind('grab');
+      setPickSlot(index);
+    }
+    if (cmd === 'if' && condOptions.length > 1) {
+      setPickKind('cond');
       setPickSlot(index);
     }
   };
@@ -296,8 +353,9 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
 
   const openPicker = (index: number) => {
     if (phaseRef.current !== 'edit') return;
-    const kind = valuesRef.current[index] === 'grab' ? 'grab' : 'talk';
-    const options = kind === 'grab' ? def.grabOptions : def.talkOptions;
+    const v = valuesRef.current[index];
+    const kind = v === 'grab' ? 'grab' : v === 'if' ? 'cond' : 'talk';
+    const options = kind === 'grab' ? def.grabOptions : kind === 'cond' ? (def.condOptions ?? COND_IDS) : def.talkOptions;
     if ((options?.length ?? 0) > 1) {
       setPickKind(kind);
       setPickSlot(index);
@@ -372,11 +430,19 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
   };
 
   // ---------- 執行 ----------
+  const cycleSpeed = () => {
+    const next = (speedIdx + 1) % SPEEDS.length;
+    lastSpeedIdx = next;
+    speedRef.current = SPEEDS[next];
+    setSpeedIdx(next);
+    playSfx('tap');
+  };
+
   const animateTo = (row: number, col: number) =>
     new Promise<void>((resolve) => {
       Animated.timing(pos, {
         toValue: { x: col * cell, y: row * cell },
-        duration: STEP_MS,
+        duration: STEP_MS / speedRef.current,
         easing: Easing.inOut(Easing.quad),
         useNativeDriver: true,
       }).start(() => resolve());
@@ -384,41 +450,34 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
 
   const shakeHero = () =>
     new Promise<void>((resolve) => {
-      const t = (v: number) => Animated.timing(shake, { toValue: v, duration: 60, useNativeDriver: true });
+      const t = (v: number) => Animated.timing(shake, { toValue: v, duration: 60 / speedRef.current, useNativeDriver: true });
       Animated.sequence([t(cell * 0.12), t(-cell * 0.12), t(cell * 0.08), t(0)]).start(() => resolve());
     });
 
-  const showNotice = async (outcome: Exclude<Outcome, 'win'>, info?: FailInfo) => {
-    const message = failMessage(outcome, info);
+  const showNotice = async (outcome: Exclude<Outcome, 'win'>, info?: FailInfo, variant?: number) => {
+    // 有多種擺法時，先說是哪一種擺法沒過關
+    const message = variant === undefined ? failMessage(outcome, info) : `${strings.game.fail.variantFail(variant + 1)} ${failMessage(outcome, info)}`;
     setNotice(message);
     speak(message);
-    await sleep(FAIL_MS);
+    await sleep(FAIL_MS / Math.sqrt(speedRef.current)); // 失敗提示要留時間讀，所以只縮短一部分
     if (mountedRef.current) setNotice(null);
   };
 
-  const run = async () => {
-    if (phaseRef.current !== 'edit') return;
-    const sim = simulate(def, values, parsed, { targets, times });
-    if (sim.outcome === 'empty') {
-      showNotice('empty');
-      return;
-    }
-
-    setPhase('running');
-    phaseRef.current = 'running';
-    setHintOpen(false);
-    stopSpeaking();
-    resetHero();
-    await sleep(250);
-
+  // 播放一種擺法的動畫。回傳 false 表示畫面已經離開（不要再繼續）
+  const playFrames = async (sim: SimResult): Promise<boolean> => {
     let gemCount = 0;
     for (const f of sim.frames) {
-      if (!mountedRef.current) return;
+      if (!mountedRef.current) return false;
       setActiveSlot(f.slot);
       setHeroDir(f.dir);
       if (f.dir === 1) setFacing(1);
       else if (f.dir === 3) setFacing(-1);
 
+      if (f.skipped) {
+        // 被「如果／否則」跳過的方塊：只把金色外框移過去，快一點
+        await wait(140);
+        continue;
+      }
       if (f.cmd === 'forward') {
         if (f.bumped) {
           playSfx('bump');
@@ -454,7 +513,7 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
         }
         setHeld(f.held);
         playSfx('gem');
-        await sleep(450);
+        await wait(450);
       } else if (f.cmd === 'drop') {
         if (f.failed) {
           playSfx('bump');
@@ -465,17 +524,53 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
         if (dropped) setPlaced((prev) => [...prev, dropped]);
         setHeld(f.held);
         playSfx('drop');
-        await sleep(450);
+        await wait(450);
+      } else if (f.cmd === 'if') {
+        // 「如果」：閃一下 ✓（情況成立）或 ✗（不成立），再決定要不要做下一個方塊
+        setCondMark({ slot: f.slot, ok: !!f.cond });
+        playSfx('tap');
+        await wait(650);
+        if (mountedRef.current) setCondMark(null);
       } else {
-        // 轉彎，以及「呼叫食譜」（角色不動，只是讓小朋友看到食譜被執行了）
-        await sleep(TURN_MS);
+        // 轉彎、「否則」，以及「呼叫食譜」（角色不動，只是讓小朋友看到它被執行了）
+        await wait(TURN_MS);
       }
-      await sleep(60);
+      await wait(60);
+    }
+    return mountedRef.current;
+  };
+
+  const run = async () => {
+    if (phaseRef.current !== 'edit') return;
+    // 每一種擺法各跑一次（沒有 variants 的關卡只有一種）
+    const sims = simulateAll(def, values, { targets, times });
+    if (sims[0].outcome === 'empty') {
+      showNotice('empty');
+      return;
+    }
+
+    setPhase('running');
+    phaseRef.current = 'running';
+    setHintOpen(false);
+    stopSpeaking();
+    setPassed([]);
+
+    let failedAt = -1;
+    for (let k = 0; k < sims.length; k++) {
+      switchVariant(k);
+      await wait(k === 0 ? 250 : 600);
+      if (!(await playFrames(sims[k]))) return;
+      setActiveSlot(null);
+      if (sims[k].outcome !== 'win') {
+        failedAt = k; // 停在沒過關的那一種擺法，小朋友可以看看哪裡不一樣
+        break;
+      }
+      setPassed((prev) => [...prev, true]);
     }
     if (!mountedRef.current) return;
     setActiveSlot(null);
 
-    if (sim.outcome === 'win') {
+    if (failedAt < 0) {
       const stars = starsFor(def, usedBlocks(values), hintUsed);
       setEarnedStars(stars);
       try {
@@ -490,8 +585,9 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
       return;
     }
 
+    const failed = sims[failedAt];
     playSfx('fail');
-    await showNotice(sim.outcome, sim.failInfo);
+    await showNotice(failed.outcome as Exclude<Outcome, 'win'>, failed.failInfo, sims.length > 1 ? failedAt : undefined);
     if (!mountedRef.current) return;
     resetHero();
     setPhase('edit');
@@ -504,7 +600,8 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
     setTimes(initialTimes(def.layout));
     setSpeech(null);
     setPickSlot(null);
-    resetHero();
+    setPassed([]);
+    switchVariant(0);
     setPhase('edit');
   };
 
@@ -551,7 +648,8 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
     setTargets(presetTargets(def));
     setTimes(initialTimes(def.layout));
     setSpeech(null);
-    resetHero();
+    setPassed([]);
+    switchVariant(0);
     setHintUsed(false);
     setHintRevealed(false);
     setPhase('edit');
@@ -654,7 +752,7 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
           gap: MARGIN,
         }}>
         {/* 左：棋盤 */}
-        <View style={{ width: boardCol, alignItems: 'center', justifyContent: 'center', gap: orderGap }}>
+        <View style={{ width: boardCol, alignItems: 'center', justifyContent: 'center', gap: Math.max(orderGap, tabsGap) }}>
           {def.serves && (
             <OrderStrip
               serves={def.serves}
@@ -664,7 +762,41 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
               showStation={new Set(def.serves.map((sv) => sv.at)).size > 1}
             />
           )}
-          <BoardView level={def} parsed={parsed} cell={cell} collected={collected} placed={placed} theme={theme}>
+          {levels.length > 1 && (
+            // 今日貨架：每一種擺法一個小標籤；編輯時輕點可以預覽，執行時依序播放，過關的打 ✓
+            <View style={{ flexDirection: 'row', gap: 6, height: tabsH, alignItems: 'center' }}>
+              {levels.map((_, k) => {
+                const active = viewIndex === k;
+                return (
+                  <Pressable
+                    key={k}
+                    disabled={running}
+                    onPress={() => {
+                      playSfx('tap');
+                      switchVariant(k);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={strings.game.variantTab(k + 1)}
+                    style={{
+                      height: tabsH,
+                      paddingHorizontal: Math.round(tabsH * 0.5),
+                      borderRadius: tabsH / 2,
+                      borderWidth: 2,
+                      borderColor: active ? candy.gold : 'rgba(75,42,123,0.35)',
+                      backgroundColor: active ? candy.gold : 'rgba(255,255,255,0.85)',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}>
+                    <Text allowFontScaling={false} numberOfLines={1} style={{ fontSize: Math.round(tabsH * 0.5), fontWeight: '900', color: candy.ink, includeFontPadding: false }}>
+                      {passed[k] ? '✓ ' : ''}
+                      {strings.game.variantTab(k + 1)}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+          <BoardView level={levels[viewIndex]} parsed={parsedList[viewIndex]} cell={cell} collected={collected} placed={placed} theme={theme}>
             <HeroView cell={cell} image={charImage} pos={pos} shake={shake} dir={heroDir} facing={facing} />
             <HeldItem cell={cell} pos={pos} item={held} />
           </BoardView>
@@ -705,12 +837,25 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
                 onPickTarget={openPicker}
                 onCycleTimes={cycleTimes}
                 recipeLength={def.recipe?.length ?? 0}
+                condMark={condMark}
               />
             </ScrollView> 
           </View>
           {/* 指令區的框 */}
-          <View style={[styles.card, { flexDirection: 'row', justifyContent: 'center', gap: 6 , padding: 4 , marginLeft: -8  }]}>
-            {def.allowed.map((cmd) => (
+          <View
+            onLayout={(e) => setPalW(e.nativeEvent.layout.width)}
+            style={[styles.card, { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: palGap, padding: 4, marginLeft: -8 }]}>
+            {!palFitAll && palW > 0 && (
+              <View style={{ opacity: palFrom > 0 ? 1 : 0.3 }}>
+                <ChevronButton
+                  direction="left"
+                  size={palArrow}
+                  accessibilityLabel="‹"
+                  onPress={() => palFrom > 0 && setPalStart(Math.max(0, palFrom - palPerPage))}
+                />
+              </View>
+            )}
+            {palShown.map((cmd) => (
               <PaletteBlock
                 key={cmd}
                 cmd={cmd}
@@ -723,6 +868,16 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
                 onDragCancel={() => setDragging(null)}
               />
             ))}
+            {!palFitAll && palW > 0 && (
+              <View style={{ opacity: palFrom < palMaxStart ? 1 : 0.3 }}>
+                <ChevronButton
+                  direction="right"
+                  size={palArrow}
+                  accessibilityLabel="›"
+                  onPress={() => palFrom < palMaxStart && setPalStart(Math.min(palMaxStart, palFrom + palPerPage))}
+                />
+              </View>
+            )}
           </View>
 
           <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -732,15 +887,20 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
             <View style={{ flex: 2 }}>
               <CandyButton label={strings.game.reset} variant="secondary" onPress={resetAll} />
             </View>
+            <View style={{ flex: 2 }}>
+              <CandyButton label={strings.game.speed(SPEEDS[speedIdx])} variant="secondary" onPress={cycleSpeed} />
+            </View>
           </View>
         </View>
       </View>
 
       {hintOpen && (
-        <View style={[styles.hint, { top: edgeV + topBarH + 4, right: edgeX }]}>
+        <View style={[styles.hint, { top: edgeV + topBarH + 4, right: edgeX, maxHeight: Math.max(140, H - (edgeV + topBarH + 4) - edgeV) }]}>
           <Text allowFontScaling={false} style={[styles.hintHeading, { fontSize: storyFont + 1 }]}>
             {strings.game.howToTitle}
           </Text>
+          {/* 說明文字比較長時，可以用手指上下滑動來看完；標題和「知道了」按鈕固定不動 */}
+          <ScrollView style={{ flexShrink: 1 }} showsVerticalScrollIndicator persistentScrollbar nestedScrollEnabled>
           {howToLines.map((line, i) => (
             <Text key={i} allowFontScaling={false} style={[styles.hintBubbleText, { fontSize: storyFont + 1 }]}>
               {line}
@@ -773,6 +933,7 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
               </View>
             </>
           )}
+          </ScrollView>
           <Pressable onPress={closeHint} accessibilityRole="button" style={styles.gotItBtn}>
             <Text allowFontScaling={false} style={[styles.showHintText, { fontSize: storyFont }]}>
               {strings.game.gotIt}
@@ -795,18 +956,18 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
         <Pressable style={styles.pickWrap} onPress={() => setPickSlot(null)}>
           <View style={styles.pickCard}>
             <Text allowFontScaling={false} style={styles.pickTitle}>
-              {pickKind === 'grab' ? strings.game.pickIngredient : strings.game.pickTarget}
+              {pickKind === 'grab' ? strings.game.pickIngredient : pickKind === 'cond' ? strings.game.pickCond : strings.game.pickTarget}
             </Text>
             <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap', justifyContent: 'center' }}>
-              {((pickKind === 'grab' ? def.grabOptions : def.talkOptions) as Target[] | undefined ?? []).map((option) => (
-                <Pressable key={option} onPress={() => pickTarget(option)} accessibilityRole="button" accessibilityLabel={targetName(option)} style={styles.pickItem}>
-                  {isIngredient(option) ? (
+              {((pickKind === 'grab' ? def.grabOptions : pickKind === 'cond' ? (def.condOptions ?? COND_IDS) : def.talkOptions) as Target[] | undefined ?? []).map((option) => (
+                <Pressable key={option} onPress={() => pickTarget(option)} accessibilityRole="button" accessibilityLabel={isCond(option) ? condFullName(option) : targetName(option)} style={styles.pickItem}>
+                  {isCond(option) ? null : isIngredient(option) ? (
                     <IngredientIcon item={option} size={Math.min(64, H * 0.16)} />
                   ) : (
                     <AnimalIcon animal={option} size={Math.min(64, H * 0.16)} />
                   )}
                   <Text allowFontScaling={false} style={styles.pickName}>
-                    {targetName(option)}
+                    {isCond(option) ? condFullName(option) : targetName(option)}
                   </Text>
                 </Pressable>
               ))}

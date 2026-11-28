@@ -95,3 +95,21 @@ export async function resetWorldProgress(): Promise<number> {
   await writeItem(LEVEL_KEY, '{}');
   return saveUnlockedWorldCount(1);
 }
+
+// 測試用：直接跳到指定區域的指定關卡。
+// 前面的區域全部記成 3 顆星；這一區第 level 關之前的關卡記成 3 顆星，之後清掉；
+// 之後的區域清掉，並且只解鎖到這一區。
+export async function jumpToLevel(worldId: string, level: number): Promise<void> {
+  const idOf = (n: number) => String(n).padStart(2, '0');
+  const target = Number(worldId);
+  const map = await readLevelMap();
+  for (let w = 1; w < target; w++) {
+    map[idOf(w)] = Array(levelCountOf(idOf(w))).fill(3);
+  }
+  const list = Array(levelCountOf(worldId)).fill(0);
+  for (let i = 0; i < Math.min(level - 1, list.length); i++) list[i] = 3;
+  map[worldId] = list;
+  for (let w = target + 1; w <= WORLD_COUNT; w++) delete map[idOf(w)];
+  await writeItem(LEVEL_KEY, JSON.stringify(map));
+  await saveUnlockedWorldCount(target);
+}
