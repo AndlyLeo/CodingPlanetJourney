@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
 import { Image, View } from 'react-native';
 
-import type { Ingredient, LevelDef, ParsedLevel } from '../../../game/engine';
-import { type WorldTheme, getTheme } from '../../../data/world-themes';
+import { FEED_NEED, type Ingredient, type LevelDef, type ParsedLevel } from '../../../game/engine';
+import { PROP_IMAGES, type WorldTheme, getTheme } from '../../../data/world-themes';
 import { AnimalIcon } from './animal-icon';
-import { CrateTile, StationTile } from './kitchen-props';
+import { Text } from '../app-text';
+import { CrateTile, PatchTile, StationTile } from './kitchen-props';
 
 type Props = {
   level: LevelDef;
@@ -12,13 +13,15 @@ type Props = {
   cell: number;
   collected: number[]; // 已收集的寶石（香蕉、小珍珠）編號
   placed?: { item: Ingredient; row: number; col: number }[]; // 已經放到料理台上的食材（第 4 區起）
+  takenCells?: { row: number; col: number }[]; // 已經被拿光的雞窩、菜畦（第 6 區）
+  fed?: Record<number, number>; // 每個飼料槽已經倒進幾勺（第 6 區，key 是飼料槽的編號）
   theme?: WorldTheme; // 這一區的外觀；沒給就用第 1 區
   children?: ReactNode; // 角色
 };
 
 // 棋盤：地面、障礙、小溪、動物、收集物、旗子都由程式畫出來。
 // 外觀（顏色、石頭或灌木、寶石或香蕉、圖片）由 src/data/world-themes.ts 的主題決定，換圖片請改那個檔案。
-export function BoardView({ level, parsed, cell, collected, placed = [], theme = getTheme('01'), children }: Props) {
+export function BoardView({ level, parsed, cell, collected, placed = [], takenCells = [], fed = {}, theme = getTheme('01'), children }: Props) {
   const cells: ReactNode[] = [];
   const img = theme.images;
 
@@ -41,6 +44,7 @@ export function BoardView({ level, parsed, cell, collected, placed = [], theme =
           }}>
           {floorImage && <Image source={floorImage} style={{ position: 'absolute', width: cell, height: cell }} />}
           {parsed.rocks[r][c] && <Obstacle cell={cell} theme={theme} />}
+          {parsed.obstacleKinds[r][c] && <KindObstacle kind={parsed.obstacleKinds[r][c] as string} cell={cell} theme={theme} />}
           {parsed.water[r][c] && <Water cell={cell} theme={theme} />}
         </View>,
       );
@@ -55,6 +59,17 @@ export function BoardView({ level, parsed, cell, collected, placed = [], theme =
   // 這一關有好幾個料理台要送餐時，在料理台上顯示號碼，方便和訂單對照
   const showStationLabels = new Set((level.serves ?? []).map((sv) => sv.at)).size > 1;
 
+  // 第 6 區：飼料槽的狀態（have 已倒幾勺、need 要幾勺）、動物旁邊的槽滿了沒有、雞窩（菜畦）拿光了沒有
+  const troughState = (row: number, col: number) => {
+    const i = parsed.troughs.findIndex((t) => t.row === row && t.col === col);
+    if (i < 0) return undefined;
+    const have = fed[i] ?? 0;
+    return { have, need: parsed.troughs[i].need, full: have >= parsed.troughs[i].need };
+  };
+  const animalFull = (row: number, col: number) =>
+    parsed.troughs.some((t, i) => Math.max(Math.abs(t.row - row), Math.abs(t.col - col)) === 1 && (fed[i] ?? 0) >= t.need);
+  const isTaken = (row: number, col: number) => takenCells.some((t) => t.row === row && t.col === col);
+
   const radius = Math.min(16, cell * 0.2);
   return (
     <View
@@ -67,12 +82,19 @@ export function BoardView({ level, parsed, cell, collected, placed = [], theme =
       {cells}
 
       <Marker cell={cell} pos={parsed.start} />
-      <Flag cell={cell} row={parsed.goal.row} col={parsed.goal.col} theme={theme} />
+      <Flag cell={cell} row={parsed.goal.row} col={parsed.goal.col} theme={theme} kind={level.goalKind} />
       {parsed.animals.map((a) => (
-        <Animal key={`${a.animal}-${a.row}-${a.col}`} cell={cell} row={a.row} col={a.col} animal={a.animal} />
+        <Animal key={`${a.animal}-${a.row}-${a.col}`} cell={cell} row={a.row} col={a.col} animal={a.animal} full={animalFull(a.row, a.col)} />
       ))}
+      {parsed.props.map((p) => (
+        <PropTile key={`prop-${p.row}-${p.col}`} cell={cell} row={p.row} col={p.col} id={p.id} theme={theme} />
+      ))}
       {parsed.crates.map((c) => (
-        <CrateTile key={`crate-${c.row}-${c.col}`} cell={cell} row={c.row} col={c.col} ingredient={c.ingredient} theme={theme} />
+        c.once ? (
+          <PatchTile key={`crate-${c.row}-${c.col}`} cell={cell} row={c.row} col={c.col} ingredient={c.ingredient} empty={isTaken(c.row, c.col)} theme={theme} />
+        ) : (
+          <CrateTile key={`crate-${c.row}-${c.col}`} cell={cell} row={c.row} col={c.col} ingredient={c.ingredient} theme={theme} />
+        )
       ))}
       {parsed.stations.map((st) => (
         <StationTile
@@ -83,6 +105,7 @@ export function BoardView({ level, parsed, cell, collected, placed = [], theme =
           kind={st.kind}
           label={showStationLabels ? st.ch : undefined}
           placed={placedAt(st.row, st.col)}
+          trough={troughState(st.row, st.col)}
         />
       ))}
       {parsed.gems.map((g, i) =>
@@ -117,7 +140,44 @@ function Obstacle({ cell, theme }: { cell: number; theme: WorldTheme }) {
   if (theme.obstacle === 'coral') return <Coral cell={cell} />;
   if (theme.obstacle === 'planter') return <Planter cell={cell} />;
   if (theme.obstacle === 'shelf') return <Shelf cell={cell} />;
+  if (theme.obstacle === 'fence') return <Fence cell={cell} />;
   return <Rock cell={cell} />;
+}
+
+// 特殊障礙：依關卡 legend 指定的種類（obstacle:tree）到主題 images.obstacles 找圖片；
+// 沒有登記圖片時，用這一區原本的障礙畫法
+function KindObstacle({ kind, cell, theme }: { kind: string; cell: number; theme: WorldTheme }) {
+  const image = theme.images.obstacles?.[kind];
+  if (image) return <Image source={image} style={{ width: cell * 0.92, height: cell * 0.92 }} resizeMode="contain" />;
+  return <Obstacle cell={cell} theme={theme} />;
+}
+// 裝飾障礙（legend 寫 'prop:名字'）:有在 world-themes.ts 的 PROP_IMAGES 登記圖片就顯示圖片,
+// 沒有就畫成這一區原本的障礙,不會出錯。
+function PropTile({ cell, row, col, id, theme }: { cell: number; row: number; col: number; id: string; theme: WorldTheme }) {
+  const image = PROP_IMAGES[id];
+  return (
+    <View
+      pointerEvents="none"
+      style={{ position: 'absolute', left: col * cell, top: row * cell, width: cell, height: cell, alignItems: 'center', justifyContent: 'center' }}>
+      {image ? <Image source={image} style={{ width: cell * 0.96, height: cell * 0.96 }} resizeMode="contain" /> : <Obstacle cell={cell} theme={theme} />}
+    </View>
+  );
+}
+
+// 圍欄（第 6 區）：木頭柵欄，三根直立的木樁、兩條橫木
+function Fence({ cell }: { cell: number }) {
+  const s = cell * 0.9;
+  const post = (cx: number, key: string) => (
+    <View key={key} style={{ position: 'absolute', left: (cx - 0.07) * s, top: s * 0.18, width: s * 0.14, height: s * 0.7, borderTopLeftRadius: s * 0.07, borderTopRightRadius: s * 0.07, backgroundColor: '#B9814B' }} />
+  );
+  return (
+    <View style={{ width: s, height: s }}>
+      <View style={{ position: 'absolute', left: s * 0.06, top: s * 0.84, width: s * 0.88, height: s * 0.1, borderRadius: s * 0.05, backgroundColor: 'rgba(0,0,0,0.18)' }} />
+      {[0.2, 0.5, 0.8].map((x, i) => post(x, `p${i}`))}
+      <View style={{ position: 'absolute', left: s * 0.04, top: s * 0.34, width: s * 0.92, height: s * 0.12, borderRadius: s * 0.04, backgroundColor: '#D9A566' }} />
+      <View style={{ position: 'absolute', left: s * 0.04, top: s * 0.6, width: s * 0.92, height: s * 0.12, borderRadius: s * 0.04, backgroundColor: '#D9A566' }} />
+    </View>
+  );
 }
 
 // 貨架（第 5 區）：木頭架子，上下兩層擺著牛奶、蘋果、餅乾等彩色商品
@@ -267,13 +327,36 @@ function Water({ cell, theme }: { cell: number; theme: WorldTheme }) {
 }
 
 // 動物：站在格子上，下面有一圈影子。動物和石頭一樣不能走進去。
-function Animal({ cell, row, col, animal }: { cell: number; row: number; col: number; animal: Parameters<typeof AnimalIcon>[0]['animal'] }) {
+function Animal({ cell, row, col, animal, full = false }: { cell: number; row: number; col: number; animal: Parameters<typeof AnimalIcon>[0]['animal']; full?: boolean }) {
+  const need = FEED_NEED[animal]; // 第 6 區：這種動物每隻要吃幾勺（沒有列在表裡的角色不用吃飼料）
   return (
     <View
       pointerEvents="none"
       style={{ position: 'absolute', left: col * cell, top: row * cell, width: cell, height: cell, alignItems: 'center', justifyContent: 'center' }}>
       <View style={{ position: 'absolute', left: cell * 0.18, top: cell * 0.76, width: cell * 0.64, height: cell * 0.14, borderRadius: cell * 0.07, backgroundColor: 'rgba(0,0,0,0.2)' }} />
       <AnimalIcon animal={animal} size={cell * 0.86} />
+      {need !== undefined && (
+        // 數字氣泡：這種動物「每隻要吃幾勺」。數字是固定的提示，不會減少；旁邊的飼料槽裝滿了，就變成綠色的 ✓
+        <View
+          style={{
+            position: 'absolute',
+            right: cell * 0.0,
+            top: cell * 0.0,
+            minWidth: cell * 0.42,
+            height: cell * 0.28,
+            paddingHorizontal: cell * 0.04,
+            borderRadius: cell * 0.14,
+            backgroundColor: full ? '#2E9A3B' : '#FFFFFF',
+            borderWidth: Math.max(2, cell * 0.03),
+            borderColor: full ? '#FFFFFF' : '#4B2A7B',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}>
+          <Text allowFontScaling={false} style={{ fontSize: cell * 0.18, fontWeight: '900', color: full ? '#FFFFFF' : '#4B2A7B', includeFontPadding: false }}>
+            {full ? '✓' : `${need}勺`}
+          </Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -307,11 +390,32 @@ function Collectible({ cell, row, col, theme }: { cell: number; row: number; col
         <Image source={theme.images.collectible} style={{ width: cell * 0.62, height: cell * 0.62 }} resizeMode="contain" />
       ) : theme.collectible === 'banana' ? (
         <Banana cell={cell} />
+      ) : theme.collectible === 'bug' ? (
+        <Bug cell={cell} />
       ) : theme.collectible === 'pearl' ? (
         <Pearl cell={cell} />
       ) : (
         <Gem cell={cell} />
       )}
+    </View>
+  );
+}
+
+// 小蟲（第 6 區）：紅色的瓢蟲，黑色的頭和點點。走過去就會被抓到
+function Bug({ cell }: { cell: number }) {
+  const s = cell * 0.42;
+  const dot = (left: number, top: number, d: number, key: string) => (
+    <View key={key} style={{ position: 'absolute', left: left * s, top: top * s, width: d * s, height: d * s, borderRadius: (d * s) / 2, backgroundColor: '#2B1B12' }} />
+  );
+  return (
+    <View style={{ width: s, height: s }}>
+      <View style={{ position: 'absolute', left: s * 0.3, top: 0, width: s * 0.4, height: s * 0.3, borderRadius: s * 0.15, backgroundColor: '#2B1B12' }} />
+      <View style={{ position: 'absolute', left: s * 0.04, top: s * 0.16, width: s * 0.92, height: s * 0.84, borderRadius: s * 0.46, backgroundColor: '#E8402E', borderWidth: Math.max(2, cell * 0.03), borderColor: '#B9332B' }} />
+      <View style={{ position: 'absolute', left: s * 0.48, top: s * 0.22, width: Math.max(2, s * 0.04), height: s * 0.72, backgroundColor: '#2B1B12' }} />
+      {dot(0.22, 0.4, 0.16, 'd1')}
+      {dot(0.64, 0.4, 0.16, 'd2')}
+      {dot(0.28, 0.66, 0.14, 'd3')}
+      {dot(0.6, 0.66, 0.14, 'd4')}
     </View>
   );
 }
@@ -377,15 +481,17 @@ function Banana({ cell }: { cell: number }) {
   );
 }
 
-function Flag({ cell, row, col, theme }: { cell: number; row: number; col: number; theme: WorldTheme }) {
+function Flag({ cell, row, col, theme, kind }: { cell: number; row: number; col: number; theme: WorldTheme; kind?: string }) {
+  // 這一關有指定終點種類（goalKind）就用那一種的圖片；沒有就用主題原本的 goal 圖片或一般旗子
+  const goalImage = (kind ? theme.images.goals?.[kind] : undefined) ?? theme.images.goal;
   const poleW = Math.max(3, cell * 0.07);
   const poleH = cell * 0.58;
   return (
     <View
       pointerEvents="none"
       style={{ position: 'absolute', left: col * cell, top: row * cell, width: cell, height: cell }}>
-      {theme.images.goal ? (
-        <Image source={theme.images.goal} style={{ width: cell, height: cell }} resizeMode="contain" />
+      {goalImage ? (
+        <Image source={goalImage} style={{ width: cell, height: cell }} resizeMode="contain" />
       ) : (
         <>
           <View

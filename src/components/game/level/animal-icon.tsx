@@ -174,6 +174,85 @@ const DRAW: Partial<Record<Animal, (s: number) => ReactNode>> = {
     blob(s, 0.78, 0.45, 0.06, 0.06, '#FFD2B8', {}, 'dot3'),
     ...eyes(s, 0.5, 0.1, 0.07),
   ],
+  // ---------- 第 6 區「快樂農場鎮」 ----------
+  // 小雞（母雞）：白色圓身體、紅色的雞冠和肉垂、黃色的嘴
+  chicken: (s) => [
+    blob(s, 0.2, 0.62, 0.2, 0.3, '#F1E6D0', { transform: [{ rotate: '25deg' }] }, 'wingL'),
+    blob(s, 0.8, 0.62, 0.2, 0.3, '#F1E6D0', { transform: [{ rotate: '-25deg' }] }, 'wingR'),
+    blob(s, 0.5, 0.56, 0.72, 0.7, '#FFFDF5', {}, 'body'),
+    blob(s, 0.4, 0.2, 0.13, 0.15, '#E8402E', {}, 'comb1'),
+    blob(s, 0.5, 0.15, 0.15, 0.18, '#E8402E', {}, 'comb2'),
+    blob(s, 0.6, 0.2, 0.13, 0.15, '#E8402E', {}, 'comb3'),
+    ...eyes(s, 0.42, 0.14, 0.09),
+    <View
+      key="beak"
+      style={{
+        position: 'absolute',
+        left: 0.5 * s - 0.09 * s,
+        top: 0.48 * s,
+        width: 0,
+        height: 0,
+        borderLeftWidth: 0.09 * s,
+        borderRightWidth: 0.09 * s,
+        borderTopWidth: 0.14 * s,
+        borderLeftColor: 'transparent',
+        borderRightColor: 'transparent',
+        borderTopColor: '#FFB020',
+      }}
+    />,
+    blob(s, 0.5, 0.7, 0.08, 0.12, '#E8402E', {}, 'wattle'),
+  ],
+  // 鴨子：黃色圓身體、橘色扁扁的嘴、小翅膀
+  duck: (s) => [
+    blob(s, 0.2, 0.66, 0.18, 0.28, '#F2C21B', { transform: [{ rotate: '20deg' }] }, 'wingL'),
+    blob(s, 0.8, 0.66, 0.18, 0.28, '#F2C21B', { transform: [{ rotate: '-20deg' }] }, 'wingR'),
+    blob(s, 0.5, 0.56, 0.78, 0.72, '#FFD93B', {}, 'body'),
+    blob(s, 0.5, 0.17, 0.1, 0.12, '#FFD93B', {}, 'tuft'),
+    ...eyes(s, 0.42, 0.15, 0.09),
+    blob(s, 0.5, 0.58, 0.34, 0.14, '#FF9F1C', {}, 'beak'),
+    blob(s, 0.5, 0.62, 0.2, 0.04, '#E07B00', {}, 'beakLine'),
+  ],
+  // 綿羊：白色蓬鬆的羊毛、深灰色的臉和耳朵
+  sheep: (s) => [
+    blob(s, 0.26, 0.36, 0.34, 0.34, '#FFFFFF', {}, 'wool1'),
+    blob(s, 0.5, 0.26, 0.38, 0.34, '#FFFFFF', {}, 'wool2'),
+    blob(s, 0.74, 0.36, 0.34, 0.34, '#FFFFFF', {}, 'wool3'),
+    blob(s, 0.24, 0.62, 0.34, 0.34, '#FFFFFF', {}, 'wool4'),
+    blob(s, 0.76, 0.62, 0.34, 0.34, '#FFFFFF', {}, 'wool5'),
+    blob(s, 0.5, 0.8, 0.4, 0.24, '#FFFFFF', {}, 'wool6'),
+    blob(s, 0.22, 0.5, 0.16, 0.1, '#5A5A66', { transform: [{ rotate: '-20deg' }] }, 'earL'),
+    blob(s, 0.78, 0.5, 0.16, 0.1, '#5A5A66', { transform: [{ rotate: '20deg' }] }, 'earR'),
+    blob(s, 0.5, 0.56, 0.42, 0.5, '#5A5A66', {}, 'face'),
+    blob(s, 0.4, 0.5, 0.1, 0.1, '#FFFFFF', {}, 'eyeL'),
+    blob(s, 0.6, 0.5, 0.1, 0.1, '#FFFFFF', {}, 'eyeR'),
+    blob(s, 0.41, 0.51, 0.05, 0.05, '#2B1B12', {}, 'pupilL'),
+    blob(s, 0.61, 0.51, 0.05, 0.05, '#2B1B12', {}, 'pupilR'),
+    blob(s, 0.5, 0.68, 0.1, 0.06, '#F6A5B5', {}, 'nose'),
+  ],
+  // 小豬：粉紅色圓臉、大大的圓鼻子、兩個鼻孔
+  pig: (s) => [
+    blob(s, 0.22, 0.28, 0.22, 0.24, '#F59BB0', { transform: [{ rotate: '-25deg' }] }, 'earL'),
+    blob(s, 0.78, 0.28, 0.22, 0.24, '#F59BB0', { transform: [{ rotate: '25deg' }] }, 'earR'),
+    blob(s, 0.5, 0.52, 0.74, 0.7, '#FFB6C8', {}, 'head'),
+    ...eyes(s, 0.42, 0.17, 0.08),
+    blob(s, 0.5, 0.64, 0.38, 0.26, '#F58FAA', {}, 'snout'),
+    blob(s, 0.43, 0.64, 0.07, 0.1, '#B84A68', {}, 'nostrilL'),
+    blob(s, 0.57, 0.64, 0.07, 0.1, '#B84A68', {}, 'nostrilR'),
+  ],
+  // 農夫爺爺：草帽、白色的大鬍子、笑瞇瞇的臉
+  farmer: (s) => [
+    blob(s, 0.5, 0.32, 0.9, 0.16, '#E9C46A', {}, 'brim'),
+    blob(s, 0.5, 0.2, 0.5, 0.3, '#F2D27E', {}, 'crown'),
+    blob(s, 0.5, 0.28, 0.5, 0.06, '#D9534F', {}, 'ribbon'),
+    blob(s, 0.5, 0.6, 0.56, 0.5, '#F2C79A', {}, 'face'),
+    blob(s, 0.3, 0.62, 0.1, 0.12, '#F2C79A', {}, 'earL'),
+    blob(s, 0.7, 0.62, 0.1, 0.12, '#F2C79A', {}, 'earR'),
+    ...eyes(s, 0.54, 0.12, 0.07),
+    blob(s, 0.38, 0.47, 0.14, 0.04, '#D8DCE4', {}, 'browL'),
+    blob(s, 0.62, 0.47, 0.14, 0.04, '#D8DCE4', {}, 'browR'),
+    blob(s, 0.5, 0.74, 0.5, 0.22, '#EEF0F5', {}, 'beard'),
+    blob(s, 0.5, 0.62, 0.1, 0.08, '#E8A98A', {}, 'nose'),
+  ],
   // ---------- 第 4 區「美食料理街」 ----------
   // 老主廚：高高的白色廚師帽、灰白色的大鬍子
   oldchef: (s) => [

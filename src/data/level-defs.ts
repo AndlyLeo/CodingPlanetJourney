@@ -4,6 +4,7 @@ import { world02Levels } from './world-02-levels';
 import { world03Levels } from './world-03-levels';
 import { world04Levels } from './world-04-levels';
 import { world05Levels } from './world-05-levels';
+import { world06Levels } from './world-06-levels';
 import { LEVELS_PER_WORLD } from './worlds';
 
 // 各區的關卡資料。新增區域時，在這裡加上對應的檔案即可。
@@ -13,6 +14,8 @@ const WORLD_LEVELS: Record<string, LevelDef[]> = {
   '03': world03Levels,
   '04': world04Levels,
   '05': world05Levels,
+  '06': world06Levels,
+  
 };
 
 export function getLevelDef(worldId: string, level: number): LevelDef | undefined {

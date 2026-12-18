@@ -92,6 +92,35 @@ const DRAW: Record<Ingredient, (s: number) => ReactNode> = {
     blob(s, 0.44, 0.66, 0.06, 0.06, '#FFE066', {}, 'seed4'),
     blob(s, 0.58, 0.72, 0.06, 0.06, '#FFE066', {}, 'seed5'),
   ],
+  // ---------- 第 6 區「快樂農場鎮」（美術圖片到位前的簡易版；圖片填在 world-themes.ts 的 INGREDIENT_IMAGES） ----------
+  // 飼料：木碗裡堆著金黃色的小顆粒
+  feed: (s) => [
+    blob(s, 0.5, 0.46, 0.6, 0.32, '#E6B04A', {}, 'mound'),
+    blob(s, 0.38, 0.4, 0.08, 0.08, '#C98A2B', {}, 'p1'),
+    blob(s, 0.52, 0.34, 0.08, 0.08, '#C98A2B', {}, 'p2'),
+    blob(s, 0.64, 0.44, 0.08, 0.08, '#C98A2B', {}, 'p3'),
+    blob(s, 0.46, 0.5, 0.08, 0.08, '#FFD97A', {}, 'p4'),
+    blob(s, 0.5, 0.72, 0.76, 0.34, '#B9814B', {}, 'bowl'),
+    blob(s, 0.5, 0.6, 0.76, 0.1, '#D9A566', {}, 'rim'),
+  ],
+  // 紅蘿蔔：橘色的長身體、綠色的葉子
+  carrot: (s) => [
+    blob(s, 0.4, 0.18, 0.12, 0.26, '#3DA14A', { transform: [{ rotate: '-20deg' }] }, 'leafL'),
+    blob(s, 0.5, 0.14, 0.12, 0.3, '#2E8F3B', {}, 'leafC'),
+    blob(s, 0.6, 0.18, 0.12, 0.26, '#3DA14A', { transform: [{ rotate: '20deg' }] }, 'leafR'),
+    blob(s, 0.5, 0.6, 0.34, 0.74, '#FF8A1F', {}, 'body'),
+    blob(s, 0.5, 0.46, 0.16, 0.03, '#E06A00', {}, 'line1'),
+    blob(s, 0.5, 0.62, 0.12, 0.03, '#E06A00', {}, 'line2'),
+    blob(s, 0.42, 0.4, 0.06, 0.14, '#FFB066', { transform: [{ rotate: '8deg' }] }, 'shine'),
+  ],
+  // 高麗菜：圓圓的淺綠色，葉脈
+  cabbage: (s) => [
+    blob(s, 0.5, 0.56, 0.8, 0.74, '#8CCB5A', {}, 'body'),
+    blob(s, 0.5, 0.56, 0.56, 0.52, '#A9DC7A', {}, 'inner'),
+    blob(s, 0.5, 0.56, 0.04, 0.5, '#6FB03F', {}, 'vein1'),
+    blob(s, 0.36, 0.58, 0.04, 0.36, '#6FB03F', { transform: [{ rotate: '-25deg' }] }, 'vein2'),
+    blob(s, 0.64, 0.58, 0.04, 0.36, '#6FB03F', { transform: [{ rotate: '25deg' }] }, 'vein3'),
+  ],
   // ---------- 第 5 區「奇妙超市城」的商品（美術圖片到位前的簡易版；圖片填在 world-themes.ts 的 INGREDIENT_IMAGES） ----------
   // 牛奶：白色紙盒、藍色盒頂、紅色標籤
   milk: (s) => [

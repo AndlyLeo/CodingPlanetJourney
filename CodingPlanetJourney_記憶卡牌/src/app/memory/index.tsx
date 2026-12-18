@@ -13,7 +13,7 @@ import { type BestMap, clearedCount, loadMemoryBest } from '../../storage/memory
 import { loadUnlockedWorldCount } from '../../storage/progress-storage';
 import { candy } from '../../theme/candy';
 
-const background = require('../../../assets/images/worlds/world-select-bg.png');
+const background = require('../../../assets/images/worlds/world-select-bg.jpg');
 const bgSize = Image.resolveAssetSource(background);
 const NOTICE_MS = 1500;
 

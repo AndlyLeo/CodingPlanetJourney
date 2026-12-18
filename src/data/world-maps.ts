@@ -1,6 +1,6 @@
 import type { ImageSourcePropType } from 'react-native';
 
-// 區域內部地圖。圖片檔名規則：assets/images/worlds/map-1.png、map-2.png ……
+// 區域內部地圖。圖片檔名規則：assets/images/worlds/map-1.jpg、map-2.jpg ……
 // 地圖圖片只放場景；關卡圓盤、關卡編號、星星、設定與返回按鈕都由程式繪製。
 // 關卡點的位置單位是「地圖圖片的像素」（以 1672 × 941 量出），
 // 程式會依螢幕大小自動換算。每個區域的關卡位置不同，各自設定在這裡。
@@ -12,7 +12,7 @@ export type WorldMapDef = {
 
 export const worldMaps: Record<string, WorldMapDef> = {
   '01': {
-    image: require('../../assets/images/worlds/map-1.png'),
+    image: require('../../assets/images/worlds/map-1.jpg'),
     nodes: [
       { level: 1, x: 190, y: 492 },
       { level: 2, x: 453, y: 428 },
@@ -31,7 +31,7 @@ export const worldMaps: Record<string, WorldMapDef> = {
   // 第 2 區「動物歡樂島」：沿著石階路從左上角出發，過石橋（第 10 關），到右下角的派對大門。
   // 座標是依地圖圖片估算的，如果圓盤沒有剛好落在石板路上，直接微調 x、y 即可。
   '02': {
-    image: require('../../assets/images/worlds/map-2.png'),
+    image: require('../../assets/images/worlds/map-2.jpg'),
     nodes: [
       { level: 1, x: 130, y: 295 },
       { level: 2, x: 295, y: 325 },
@@ -48,9 +48,9 @@ export const worldMaps: Record<string, WorldMapDef> = {
     ],
   },
   // 第 3 區「海底珊瑚王國」（10 關）：從左邊的石拱門出發，沿沙路過木橋，到右上角的海底城堡大門。
-  // 座標是依 map-3.png 估算的（相鄰關卡約相距 125 ~ 175 像素），如果圓盤沒有剛好落在沙路上，直接微調 x、y 即可。
+  // 座標是依 map-3.jpg 估算的（相鄰關卡約相距 125 ~ 175 像素），如果圓盤沒有剛好落在沙路上，直接微調 x、y 即可。
   '03': {
-    image: require('../../assets/images/worlds/map-3.png'),
+    image: require('../../assets/images/worlds/map-3.jpg'),
     nodes: [
       { level: 1, x: 300, y: 445 },
       { level: 2, x: 420, y: 515 },
@@ -65,10 +65,10 @@ export const worldMaps: Record<string, WorldMapDef> = {
     ],
   },
   // 第 4 區「美食料理街」（12 關）：從左下角的野餐桌出發，沿著石板路經過披薩窯、麵包攤、噴泉廣場，
-  // 一路往上到右上角的城堡與餐廳。座標是依 map-4.png 估算的（相鄰關卡約相距 110 ~ 140 像素），
+  // 一路往上到右上角的城堡與餐廳。座標是依 map-4.jpg 估算的（相鄰關卡約相距 110 ~ 140 像素），
   // 如果圓盤沒有剛好落在石板路上，直接微調 x、y 即可。
   '04': {
-    image: require('../../assets/images/worlds/map-4.png'),
+    image: require('../../assets/images/worlds/map-4.jpg'),
     nodes: [
       { level: 1, x: 300, y: 805 },
       { level: 2, x: 435, y: 800 },
@@ -85,24 +85,44 @@ export const worldMaps: Record<string, WorldMapDef> = {
     ],
   },
   // 第 5 區「奇妙超市城」：從左下角的玩具店前出發，沿著發亮的蛇形走道，一路往上到中央的玻璃電梯與圓環。
-  // 座標是依 map-5.png 估算的（最後三關因為透視縮小，點與點靠得比較近），
+  // 座標是依 map-5.jpg 估算的（最後三關因為透視縮小，點與點靠得比較近），
   // 如果圓盤沒有剛好落在走道的圓點上，或太擠不好點，直接微調 x、y 即可。
   // 12 關的位置是依地圖上的圓點先排的，可以離開主要道路，之後再自行微調。
+  
   '05': {
-    image: require('../../assets/images/worlds/map-5.png'),
+    image: require('../../assets/images/worlds/map-5.jpg'),
     nodes: [
-      { level: 1, x: 1036, y: 853 },
-      { level: 2, x: 935, y: 792 },
-      { level: 3, x: 838, y: 734 },
-      { level: 4, x: 897, y: 671 },
-      { level: 5, x: 1089, y: 616 },
-      { level: 6, x: 1213, y: 586 },
-      { level: 7, x: 1341, y: 537 },
-      { level: 8, x: 1412, y: 487 },
-      { level: 9, x: 1404, y: 451 },
-      { level: 10, x: 1251, y: 402 },
-      { level: 11, x: 1225, y: 392 },
-      { level: 12, x: 1187, y: 378 },
+      { level: 1, x: 1400, y: 880 },
+      { level: 2, x: 1200, y: 850 },
+      { level: 3, x: 1010, y: 810 },
+      { level: 4, x: 800, y: 720 },
+      { level: 5, x: 900, y: 640 },
+      { level: 6, x: 1030, y: 600 },
+      { level: 7, x: 1160, y: 580 },
+      { level: 8, x: 1290, y: 550 },
+      { level: 9, x: 1450, y: 460 },
+      { level: 10, x: 1340, y: 400 },
+      { level: 11, x: 1200, y: 370 },
+      { level: 12, x: 1050, y: 220 },
     ],
   },
-};
+
+// 第 6 區「快樂農場鎮」（12 關）：關卡點先沿用第 5 區的座標，測試後再依 map-6.jpg 的路微調 x、y。
+  '06': {
+    image: require('../../assets/images/worlds/map-6.jpg'),
+    nodes: [
+      { level: 1, x: 350, y: 320 },
+      { level: 2, x: 500, y: 350 },
+      { level: 3, x: 630, y: 430 },
+      { level: 4, x: 400, y: 550 },
+      { level: 5, x: 640, y: 700 },
+      { level: 6, x: 890, y: 740 },
+      { level: 7, x: 1240, y: 820 },
+      { level: 8, x: 1500, y: 750 },
+      { level: 9, x: 1420, y: 560 },
+      { level: 10, x: 1050, y: 450 },
+      { level: 11, x: 1280, y: 400 },
+      { level: 12, x: 1550, y: 300 },
+    ],
+  },
+};  

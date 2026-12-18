@@ -22,7 +22,7 @@ import { strings } from '../i18n';
 import { loadUnlockedWorldCount, loadWorldStars } from '../storage/progress-storage';
 import { candy } from '../theme/candy';
 
-const background = require('../../assets/images/worlds/world-select-bg.png');
+const background = require('../../assets/images/worlds/world-select-bg.jpg');
 const bgSize = Image.resolveAssetSource(background);
 
 const LOCK_NOTICE_MS = 1500; // 「尚未解鎖」提示的顯示時間

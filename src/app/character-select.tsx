@@ -18,7 +18,7 @@ import { strings } from '../i18n';
 import { loadSelectedCharacterId, saveSelectedCharacterId } from '../storage/character-storage';
 import { candy } from '../theme/candy';
 
-const background = require('../../assets/images/characters/character-select-bg.png');
+const background = require('../../assets/images/characters/character-select-bg.jpg');
 const bgSize = Image.resolveAssetSource(background);
 
 // 以下數值依背景圖（1671 × 941）量出，單位是背景圖的像素。若日後更換背景圖，只需調整這裡。

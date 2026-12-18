@@ -39,6 +39,7 @@ import {
   parseLevel,
   presetTargets,
   presetValues,
+  repeatNodes,
   simulateAll,
   slotCount,
   starsFor,
@@ -64,13 +65,20 @@ import { PaletteBlock } from './palette-block';
 import { SpeakerIcon } from './speaker-icon';
 import { ProgramView } from './program-view';
 
-const background: any = require('../../../../assets/images/worlds/world-select-bg.png');
-const bgSize = Image.resolveAssetSource(background);
+const background: any = require('../../../../assets/images/worlds/world-select-bg.jpg');
+// 網頁版（react-native-web）沒有 Image.resolveAssetSource，直接呼叫會讓整頁變空白，所以先檢查；拿不到就用預設的 16:9 大小。
+const bgSize: { width: number; height: number } =
+  (typeof (Image as any).resolveAssetSource === 'function' ? (Image as any).resolveAssetSource(background) : null) ?? {
+    width: 1672,
+    height: 941,
+  };
 
 const MARGIN = 12;
 const STEP_MS = 320; // 角色走一格的時間420
 const TURN_MS = 320; // 轉彎的停留時間
 const FAIL_MS = 1500; // 失敗提示顯示的時間
+// 關卡說明要不要唸出來（只管「關卡說明」，不影響動物說話、過關、提示的朗讀）。喇叭按鈕可以切換；這次開啟 APP 期間，換關卡也維持。
+let lastIntroRead = true;
 // 執行速度：1 倍、2 倍、4 倍。小朋友按「速度」按鈕輪流切換，執行到一半也可以切換；換關卡後仍然維持這次選的速度。
 const SPEEDS = [1, 2, 4] as const;
 let lastSpeedIdx = 0;
@@ -134,10 +142,13 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
   const howToLines: string[] = [
     ...strings.game.howTo,
     ...(def.allowed.includes('talk') ? [strings.game.howToTalk] : []),
-    ...(def.layout.some((n) => n.type === 'repeat' && n.choose) ? [strings.game.howToRepeat] : []),
+    ...(repeatNodes(def.layout).some((n) => n.choose) ? [strings.game.howToRepeat] : []),
+    ...(def.layout.some((n) => n.type !== 'slot' && n.body.some((b) => b.type === 'repeat')) ? [strings.game.howToNested] : []),
     ...(def.layout.some((n) => n.type === 'until') ? [strings.game.howToUntil] : []),
     ...(def.allowed.includes('grab') ? [strings.game.howToGrab] : []),
     ...(def.allowed.includes('drop') ? [strings.game.howToDrop] : []),
+    ...(parsedList.some((p) => p.troughs.length > 0) ? [strings.game.howToTrough] : []),
+    ...(parsedList.some((p) => p.crates.some((c) => c.once)) ? [strings.game.howToPatch] : []),
     ...(def.allowed.includes('recipe') ? [strings.game.howToRecipe] : []),
     ...(def.allowed.includes('if') ? [strings.game.howToIf] : []),
     ...(def.allowed.includes('else') ? [strings.game.howToElse] : []),
@@ -156,7 +167,10 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
   const [palW, setPalW] = useState(0); // 指令區的寬度
   const [palStart, setPalStart] = useState(0); // 目前顯示從第幾個指令開始
   const [hintOpen, setHintOpen] = useState(false);
-  const [voiceOn, setVoiceOn] = useState(true); // 設定中是否開啟語音說明（預設開啟）
+  const [voiceOn, setVoiceOn] = useState(true); // 設定頁的「語音」總開關（關閉時，什麼都不會唸）
+  const [introRead, setIntroRead] = useState(lastIntroRead); // 關卡說明要不要唸出來（喇叭按鈕，關閉時喇叭上有紅線）
+  const [introOpen, setIntroOpen] = useState(true); // 進入關卡時，先用跳出視窗顯示關卡說明；關掉之後才看到上方的藍色說明框
+  const pendingHowTo = useRef(false); // 第一次進入第 1 關：關掉關卡說明後，接著打開玩法說明
   const [hintRevealed, setHintRevealed] = useState(false); // 是否已看了「這一關的提示」
   const [hintUsed, setHintUsed] = useState(false);
   const [earnedStars, setEarnedStars] = useState(0);
@@ -171,6 +185,8 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
   const [condMark, setCondMark] = useState<{ slot: number; ok: boolean } | null>(null); // 「如果」執行時閃一下 ✓ 或 ✗
   const [held, setHeld] = useState<Ingredient | null>(null); // 角色手上拿著的食材（第 4 區起）
   const [placed, setPlaced] = useState<{ item: Ingredient; row: number; col: number }[]>([]); // 已經放到料理台上的食材
+  const [takenCells, setTakenCells] = useState<{ row: number; col: number }[]>([]); // 已經被拿光的雞窩、菜畦（第 6 區）
+  const [fedByTrough, setFedByTrough] = useState<Record<number, number>>({}); // 每個飼料槽已經倒進幾勺（第 6 區）
 
   const mountedRef = useRef(true);
   const phaseRef = useRef<Phase>('edit');
@@ -210,12 +226,10 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
       if (cancelled) return;
       setVoiceOn(voice);
       if (!seen) {
-        setHintOpen(true);
+        pendingHowTo.current = true; // 先看關卡說明視窗，關掉後再打開玩法說明
         markHowToSeen();
-        speak(`${storyLine} ${howToLines.join(' ')}`);
-      } else {
-        speak(storyLine);
       }
+      if (lastIntroRead) speak(storyLine);
     })();
     return () => {
       cancelled = true;
@@ -233,7 +247,7 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
   const contentH = H - edgeV * 2 - topBarH + 35;  //const contentH = H - edgeV * 2 - topBarH;
   const boardCol = contentW * 0.47;
   // 有訂單的關卡，棋盤上方要留一條訂單條的高度
-  const orderH = def.serves ? Math.round(Math.min(54, Math.max(36, topBarH * 0.58))) : 0;
+  const orderH = def.serves ? Math.round(Math.min(58, Math.max(42, topBarH * 0.64))) : 0;
   const orderGap = def.serves ?3 : 0;
   // 有多種擺法的關卡，棋盤上方還要留一排「擺法」小標籤
   const tabsH = levels.length > 1 ? Math.round(Math.min(34, Math.max(26, topBarH * 0.4))) : 0;
@@ -267,6 +281,8 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
     setCollected([]);
     setHeld(null);
     setPlaced([]);
+    setTakenCells([]);
+    setFedByTrough({});
     setActiveSlot(null);
   };
 
@@ -512,6 +528,11 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
           break;
         }
         setHeld(f.held);
+        if (f.grabbedAt) {
+          // 雞窩、菜畦拿過就空了（一般的食材箱拿不完，畫面不會變）
+          const at = f.grabbedAt;
+          setTakenCells((prev) => [...prev, { row: at.row, col: at.col }]);
+        }
         playSfx('gem');
         await wait(450);
       } else if (f.cmd === 'drop') {
@@ -521,7 +542,11 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
           break;
         }
         const dropped = f.dropped;
-        if (dropped) setPlaced((prev) => [...prev, dropped]);
+        if (dropped?.trough) {
+          // 飼料槽：記下這個槽現在有幾勺（槽的空／半滿／滿、動物頭上的 ✓ 都看這個），飼料不會「放在槽上面」
+          const t = dropped.trough;
+          setFedByTrough((prev) => ({ ...prev, [t.index]: t.fed }));
+        } else if (dropped) setPlaced((prev) => [...prev, dropped]);
         setHeld(f.held);
         playSfx('drop');
         await wait(450);
@@ -629,10 +654,70 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
     speak(text?.hint ?? '');
   };
 
-  const listenAgain = () => {
+  // 關卡說明的跳出視窗：關掉時停止朗讀（說明很長時，不會一直唸下去）
+  const closeIntro = () => {
+    playSfx('tap');
+    stopSpeaking();
+    setIntroOpen(false);
+    if (pendingHowTo.current) {
+      pendingHowTo.current = false;
+      setHintOpen(true);
+      speak(howToLines.join(' '));
+    }
+  };
+
+  // 輕點上方的說明框，可以再打開一次關卡說明視窗
+  const openIntro = () => {
+    playSfx('tap');
+    setHintOpen(false);
+    setIntroOpen(true);
+    if (lastIntroRead) speak(storyLine);
+  };
+
+  // 喇叭按鈕：只管「關卡說明」的朗讀。開 → 關：馬上停止；關 → 開：馬上從頭唸出來。
+  const toggleIntroRead = () => {
+    playSfx('tap');
+    const next = !introRead;
+    lastIntroRead = next;
+    setIntroRead(next);
+    if (!next) stopSpeaking();
+    else speak(storyLine);
+  };
+
+  // 「再聽一次」：不管喇叭是開是關，都從頭唸一遍
+  const replayIntro = () => {
     playSfx('tap');
     speak(storyLine);
   };
+
+  // 喇叭按鈕（上方藍色框右邊、說明視窗裡各一個）：關卡說明朗讀關閉時，多一條紅色斜線
+  const renderVoiceButton = (btn: number) => (
+    <Pressable
+      onPress={toggleIntroRead}
+      accessibilityRole="button"
+      accessibilityLabel={introRead && voiceOn ? (strings.settings?.voiceOn ?? '語音：開') : (strings.settings?.voiceOff ?? '語音：關')}
+      style={[
+        styles.hintBtn,
+        { width: btn, height: btn, borderRadius: btn / 2, minWidth: 0, paddingHorizontal: 0 },
+      ]}>
+      <SpeakerIcon size={Math.round(btn * 0.64)} color={candy.ink} />
+      {(!introRead || !voiceOn) && (
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            width: Math.round(btn * 0.82),
+            height: Math.max(4, Math.round(btn * 0.09)),
+            borderRadius: 3,
+            backgroundColor: '#E11D1D',
+            borderWidth: 1,
+            borderColor: '#FFFFFF',
+            transform: [{ rotate: '45deg' }],
+          }}
+        />
+      )}
+    </Pressable>
+  );
 
   // ---------- 過關後 ----------
   const goMap = () => {
@@ -694,32 +779,15 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
           gap: 10,
         }}>
         <BackIconButton size={backSize} accessibilityLabel={strings.common.back} onPress={goMap} />
-        <View style={styles.titleBox}>
+        <Pressable onPress={openIntro} accessibilityRole="button" accessibilityLabel={text?.title} style={styles.titleBox}>
           <Text allowFontScaling={false} numberOfLines={1} style={[styles.title, { fontSize: titleFont }]}>
             {strings.game.levelLabel(level)}　{text?.title}
           </Text>
           <Text allowFontScaling={false} numberOfLines={2} style={[styles.story, { fontSize: storyFont }]}>
             {text?.story}
           </Text>
-        </View>
-        {voiceOn && (
-          <Pressable
-            onPress={listenAgain}
-            accessibilityRole="button"
-            accessibilityLabel={strings.game.listen}
-            style={[
-              styles.hintBtn,
-              {
-                width: Math.round(topBarH * 0.62),
-                height: Math.round(topBarH * 0.62),
-                borderRadius: topBarH * 0.31,
-                minWidth: 0,
-                paddingHorizontal: 0,
-              },
-            ]}>
-            <SpeakerIcon size={Math.round(topBarH * 0.4)} color={candy.ink} />
-          </Pressable>
-        )}
+        </Pressable>
+        {renderVoiceButton(Math.round(topBarH * 0.62))}
         <Pressable
           onPress={toggleHint}
           accessibilityRole="button"
@@ -752,7 +820,7 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
           gap: MARGIN,
         }}>
         {/* 左：棋盤 */}
-        <View style={{ width: boardCol, alignItems: 'center', justifyContent: 'center', gap: Math.max(orderGap, tabsGap) }}>
+        <View style={{ width: boardCol, alignItems: 'center', justifyContent: def.serves ? 'flex-start' : 'center', gap: orderGap }}>
           {def.serves && (
             <OrderStrip
               serves={def.serves}
@@ -762,6 +830,7 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
               showStation={new Set(def.serves.map((sv) => sv.at)).size > 1}
             />
           )}
+          <View style={{ flex: def.serves ? 1 : 0, width: '100%', alignItems: 'center', justifyContent: 'center', gap: tabsGap }}>
           {levels.length > 1 && (
             // 今日貨架：每一種擺法一個小標籤；編輯時輕點可以預覽，執行時依序播放，過關的打 ✓
             <View style={{ flexDirection: 'row', gap: 6, height: tabsH, alignItems: 'center' }}>
@@ -796,10 +865,11 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
               })}
             </View>
           )}
-          <BoardView level={levels[viewIndex]} parsed={parsedList[viewIndex]} cell={cell} collected={collected} placed={placed} theme={theme}>
+          <BoardView level={levels[viewIndex]} parsed={parsedList[viewIndex]} cell={cell} collected={collected} placed={placed} takenCells={takenCells} fed={fedByTrough} theme={theme}>
             <HeroView cell={cell} image={charImage} pos={pos} shake={shake} dir={heroDir} facing={facing} />
             <HeldItem cell={cell} pos={pos} item={held} />
           </BoardView>
+          </View>
           {speech && (
             // 動物說話的對話框（顯示在棋盤上方）
             <View pointerEvents="none" style={[styles.speech, { width: Math.min(boardCol - 8, 320) }]}>
@@ -894,6 +964,37 @@ export function LevelScreen({ worldId, level, def }: { worldId: string; level: n
         </View>
       </View>
 
+      {introOpen && (
+        // 關卡說明視窗：進入關卡時先看，字比上方藍色框大 8；關掉後才回到平常的畫面
+        <View style={styles.introBackdrop} accessibilityViewIsModal>
+          <View style={[styles.introCard, { width: Math.min(W - edgeX * 2 - 24, 720), maxHeight: H * 0.84 }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Text allowFontScaling={false} style={[styles.introTitle, { fontSize: titleFont + 8, flex: 1 }]}>
+                {strings.game.levelLabel(level)}　{text?.title}
+              </Text>
+              {renderVoiceButton(Math.round(topBarH * 0.6))}
+            </View>
+            <ScrollView style={{ flexShrink: 1 }} showsVerticalScrollIndicator persistentScrollbar nestedScrollEnabled>
+              <Text allowFontScaling={false} style={[styles.introText, { fontSize: storyFont + 8, lineHeight: Math.round((storyFont + 2) * 1.45) }]}>
+                {text?.story}
+              </Text>
+            </ScrollView>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 14 }}>
+              <Pressable onPress={replayIntro} accessibilityRole="button" style={styles.introReplayBtn}>
+                <SpeakerIcon size={Math.round(titleFont * 0.95)} color={candy.ink} />
+                <Text allowFontScaling={false} style={[styles.introBtnText, { fontSize: Math.round(titleFont * 0.85) }]}>
+                  {strings.game.introReplay}
+                </Text>
+              </Pressable>
+              <Pressable onPress={closeIntro} accessibilityRole="button" style={styles.introBtn}>
+                <Text allowFontScaling={false} style={[styles.introBtnText, { fontSize: titleFont }]}>
+                  {strings.game.introStart}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      )}
       {hintOpen && (
         <View style={[styles.hint, { top: edgeV + topBarH + 4, right: edgeX, maxHeight: Math.max(140, H - (edgeV + topBarH + 4) - edgeV) }]}>
           <Text allowFontScaling={false} style={[styles.hintHeading, { fontSize: storyFont + 1 }]}>
@@ -1060,6 +1161,52 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     alignItems: 'flex-start',
   },
+  introBackdrop: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    zIndex: 100,
+    elevation: 100,
+    backgroundColor: 'rgba(20,10,50,0.58)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  introCard: {
+    backgroundColor: 'rgba(255,255,255,0.98)',
+    borderColor: candy.ink,
+    borderWidth: 4,
+    borderRadius: 22,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    gap: 10,
+  },
+  introTitle: { color: '#B35A00', fontWeight: '900', includeFontPadding: false },
+  introText: { color: candy.ink, fontWeight: '800', includeFontPadding: false },
+  introBtn: {
+    alignSelf: 'center',
+    minWidth: 140,
+    alignItems: 'center',
+    paddingHorizontal: 28,
+    paddingVertical: 8,
+    borderRadius: 18,
+    backgroundColor: '#FFC933',
+    borderBottomWidth: 4,
+    borderBottomColor: '#D99A00',
+  },
+  introReplayBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+    borderRadius: 18,
+    backgroundColor: '#DDEBFF',
+    borderBottomWidth: 4,
+    borderBottomColor: '#9BBCEB',
+  },
+  introBtnText: { color: candy.ink, fontWeight: '900', includeFontPadding: false },
   hint: {
     position: 'absolute',
     maxWidth: 380,

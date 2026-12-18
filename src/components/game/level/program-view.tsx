@@ -1,8 +1,8 @@
 import { Fragment, type MutableRefObject, type ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, View, type ViewInstance } from 'react-native';
 
 import { Text } from '../app-text';
-import { type Command, type LayoutNode, type Target, slotCount } from '../../../game/engine';
+import { type Command, type LayoutNode, type RepeatNode, type Target, type UntilNode, slotCount } from '../../../game/engine';
 import { strings } from '../../../i18n';
 import { candy } from '../../../theme/candy';
 import { CommandBlock } from './command-block';
@@ -30,7 +30,7 @@ type Props = {
   size: number; // 每個格子的大小
   activeSlot: number | null; // 執行中的格子（金色外框）
   editable: boolean;
-  slotRefs: MutableRefObject<(View | null)[]>; // 供拖曳放開時，量出每個格子的位置
+  slotRefs: MutableRefObject<(ViewInstance | null)[]>; // 供拖曳放開時，量出每個格子的位置
   onClear: (index: number) => void;
   onPickTarget: (index: number) => void; // 輕點說話方塊下面的小標籤：選說話對象
   onCycleTimes: (repeatIndex: number) => void; // 輕點「重複 N 次」：在 2、3、4 次之間切換
@@ -187,6 +187,79 @@ export function ProgramView({
   let index = 0;
   let repeatIndex = 0;
   const recipeBase = slotCount(layout);
+
+  // 「重複」「重複直到」區塊。第 6 區起，重複裡面可以再放一個「重複」（巢狀，最多兩層）。
+  // 空格編號、次數編號都依「由外到內、由上到下」的順序取，和 engine.ts 的 flatSlots、repeatNodes 排的順序一樣。
+  const renderBlock = (node: RepeatNode | UntilNode, key: string, depth: number): ReactNode => {
+    const isUntil = node.type === 'until';
+    const rIndex = node.type === 'repeat' ? repeatIndex++ : -1;
+    const choosable = node.type === 'repeat' && node.choose === true;
+    const color = isUntil
+      ? { border: '#2F8BFF', bg: 'rgba(47,139,255,0.16)', text: '#1B5FD1' }
+      : depth > 0
+        ? { border: '#E8750A', bg: 'rgba(255,159,28,0.3)', text: '#8F4600' } // 裡面那一層：顏色深一點，看得出是「重複裡面的重複」
+        : { border: '#FF9F1C', bg: 'rgba(255,159,28,0.18)', text: '#B35A00' };
+    const label = isUntil ? strings.game.untilLabel : strings.game.repeatLabel(times[rIndex] ?? (node.type === 'repeat' ? node.times : 0));
+    const fontSize = Math.max(11, size * 0.26);
+    const parts: ReactNode[] = [];
+    let run: number[] = [];
+    const flush = () => {
+      if (run.length) parts.push(...renderRun(run));
+      run = [];
+    };
+    node.body.forEach((child, j) => {
+      if (child.type === 'slot') run.push(index++);
+      else {
+        flush();
+        parts.push(renderBlock(child, `${key}-${j}`, depth + 1));
+      }
+    });
+    flush();
+    return (
+      <View
+        key={key}
+        style={{
+          maxWidth: '100%',
+          flexShrink: 1,
+          borderWidth: 3,
+          borderColor: color.border,
+          borderRadius: 14,
+          backgroundColor: color.bg,
+          padding: depth > 0 ? 4 : 6,
+          gap: 4,
+        }}>
+        {choosable ? (
+          // 次數由小朋友選：輕點在 2、3、4 次之間切換
+          <Pressable
+            onPress={() => {
+              if (editable) onCycleTimes(rIndex);
+            }}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            style={{
+              alignSelf: 'flex-start',
+              backgroundColor: candy.white,
+              borderRadius: fontSize,
+              borderWidth: 2,
+              borderColor: color.border,
+              paddingHorizontal: fontSize * 1.6,
+              paddingVertical: fontSize * 0.1,
+            }}>
+            <Text allowFontScaling={false} style={{ fontSize, fontWeight: '900', color: color.text, includeFontPadding: false }}>
+              {label} ▾
+            </Text>
+          </Pressable>
+        ) : (
+          <Text allowFontScaling={false} style={{ fontSize, fontWeight: '900', color: color.text, includeFontPadding: false }}>
+            {label}
+          </Text>
+        )}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: gap * 0.6 }}>{parts}</View>
+      </View>
+    );
+  };
+
   return (
     <View style={{ width: '100%',gap: gap * 1.4 }}>
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap }}>
@@ -195,58 +268,7 @@ export function ProgramView({
           const idxs = item.nodes.map(() => index++);
           return <Fragment key={`t${i}`}>{renderRun(idxs)}</Fragment>;
         }
-        const node = item.node;
-        const base = index;
-        index += node.body.length;
-        const isUntil = node.type === 'until';
-        const rIndex = node.type === 'repeat' ? repeatIndex++ : -1;
-        const choosable = node.type === 'repeat' && node.choose === true;
-        const color = isUntil ? { border: '#2F8BFF', bg: 'rgba(47,139,255,0.16)', text: '#1B5FD1' } : { border: '#FF9F1C', bg: 'rgba(255,159,28,0.18)', text: '#B35A00' };
-        const label = isUntil ? strings.game.untilLabel : strings.game.repeatLabel(times[rIndex] ?? (node.type === 'repeat' ? node.times : 0));
-        const fontSize = Math.max(11, size * 0.26);
-        return (
-          <View
-            key={`r${i}`}
-            style={{
-              maxWidth: '100%',   // 新增
-              flexShrink: 1,      // 新增
-              borderWidth: 3,
-              borderColor: color.border,
-              borderRadius: 14,
-              backgroundColor: color.bg,
-              padding: 6,
-              gap: 4,
-            }}>
-            {choosable ? (
-              // 次數由小朋友選：輕點在 2、3、4 次之間切換
-              <Pressable
-                onPress={() => {
-                  if (editable) onCycleTimes(rIndex);
-                }}
-                hitSlop={6}
-                accessibilityRole="button"
-                accessibilityLabel={label}
-                style={{
-                  alignSelf: 'flex-start',
-                  backgroundColor: candy.white,
-                  borderRadius: fontSize,
-                  borderWidth: 2,
-                  borderColor: color.border,
-                  paddingHorizontal: fontSize * 1.6,
-                  paddingVertical: fontSize * 0.1,
-                }}>
-                <Text allowFontScaling={false} style={{ fontSize, fontWeight: '900', color: color.text, includeFontPadding: false }}>
-                  {label} ▾
-                </Text>
-              </Pressable>
-            ) : (
-              <Text allowFontScaling={false} style={{ fontSize, fontWeight: '900', color: color.text, includeFontPadding: false }}>
-                {label}
-              </Text>
-            )}
-            <View style={{ flexDirection: 'row',flexWrap: 'wrap', gap: gap * 0.6 }}>{renderRun(node.body.map((_, j) => base + j))}</View>
-          </View>
-        );
+        return renderBlock(item.node, `r${i}`, 0);
       })}
     </View>
     {recipeLength > 0 && (

@@ -11,7 +11,7 @@ export const world02Levels: LevelDef[] = [
   // 1 小象的早晨：認識「說話」方塊
   {
     id: 1, rows: 3, cols: 5,
-    grid: ['.#...', 'S..FE', '...#.'],
+    grid: ['.#.#~', 'S..FE', '...#.'],
     startDir: 1, allowed: ['forward', 'talk'],
     talkOptions: ['elephant'], talks: ['elephant'],
     layout: slots(5), par: 4,
@@ -19,7 +19,7 @@ export const world02Levels: LevelDef[] = [
   // 2 大樹下的猴子：轉彎、面向對方、選對說話對象
   {
     id: 2, rows: 4, cols: 5,
-    grid: ['.....', '#.M..', '..F..', 'S....'],
+    grid: ['~.###', '#.M..#', '..F..#', 'S...#'],
     startDir: 1, allowed: ['forward', 'left', 'right', 'talk'],
     talkOptions: ['monkey', 'elephant', 'deer'], talks: ['monkey'],
     layout: slots(7), par: 5,
@@ -27,7 +27,7 @@ export const world02Levels: LevelDef[] = [
   // 3 動物朋友：依序拜訪猴子和小鳥
   {
     id: 3, rows: 3, cols: 5,
-    grid: ['.FB..', '.....', 'S.M..'],
+    grid: ['.FB##', '....#', 'S.M#.'],
     startDir: 1, allowed: ['forward', 'left', 'right', 'talk'],
     talkOptions: ['monkey', 'bird', 'deer'], talks: ['monkey', 'bird'],
     layout: slots(9), par: 7,
@@ -35,7 +35,7 @@ export const world02Levels: LevelDef[] = [
   // 4 繞過小溪
   {
     id: 4, rows: 3, cols: 5,
-    grid: ['.~...', 'S~...', '..FB.'],
+    grid: ['.~~~~', 'S~...', '..FB#'],
     startDir: 1, allowed: ['forward', 'left', 'right', 'talk'],
     talkOptions: ['bird', 'monkey'], talks: ['bird'],
     layout: slots(8), par: 6,
@@ -43,14 +43,14 @@ export const world02Levels: LevelDef[] = [
   // 5 路邊的香蕉：走過香蕉就會收集
   {
     id: 5, rows: 3, cols: 5,
-    grid: ['....F', '.#.#G', 'S.G..'],
+    grid: ['#.#.F', '.#.#G', 'S.G..'],
     startDir: 1, allowed: ['forward', 'left', 'right'],
     layout: slots(9), par: 7,
   },
   // 6 踏石階梯：選重複次數，把香蕉送給猴子
   {
     id: 6, rows: 5, cols: 5,
-    grid: ['..#M.', '.#.F#', '#..#.', '..#..', 'S#...'],
+    grid: ['~.#M#', '.#.F#', '#..#.', '..#..', 'S#..~'],
     startDir: 0, allowed: ['forward', 'left', 'right', 'talk'],
     talkOptions: ['monkey', 'bird', 'elephant'], talks: ['monkey'],
     layout: [repChoose(2, 4), slot(), slot()], par: 5,
@@ -58,7 +58,7 @@ export const world02Levels: LevelDef[] = [
   // 7 獅子的路標：找出錯誤（第 3 個方塊應該是右轉）
   {
     id: 7, rows: 4, cols: 5,
-    grid: ['#....', '..FL.', '.....', 'S....'],
+    grid: ['#...#', '..FL.', '.....', 'S..##'],
     startDir: 0, allowed: ['forward', 'left', 'right', 'talk'],
     talkOptions: ['lion', 'monkey'], talks: ['lion'],
     layout: [
@@ -69,7 +69,7 @@ export const world02Levels: LevelDef[] = [
   // 8 數一數幾步：自己選重複次數
   {
     id: 8, rows: 3, cols: 6,
-    grid: ['..#...', 'S..FE.', '.#....'],
+    grid: ['..#...', 'S..FE~', '.#..##'],
     startDir: 1, allowed: ['forward', 'left', 'right', 'talk'],
     talkOptions: ['elephant', 'lion'], talks: ['elephant'],
     layout: [repChoose(2, 1), slot(), slot()], par: 2,
@@ -77,14 +77,14 @@ export const world02Levels: LevelDef[] = [
   // 9 走到瀑布：重複直到到達旗子
   {
     id: 9, rows: 3, cols: 7,
-    grid: ['.#.....', 'S.....F', '.....#.'],
+    grid: ['.#....~', 'S.....F', '.....#~'],
     startDir: 1, allowed: ['forward', 'left', 'right'],
     layout: [until(2)], par: 1,
   },
   // 10 石橋挑戰：過橋，跟對岸的小鹿說話
   {
     id: 10, rows: 4, cols: 6,
-    grid: ['..~...', '..~...', '....FD', 'S.~...'],
+    grid: ['##~###', '..~...', '....FD', 'S.~...'],
     startDir: 0, allowed: ['forward', 'left', 'right', 'talk'],
     talkOptions: ['deer', 'monkey', 'bird'], talks: ['deer'],
     layout: [slot(), slot(), repChoose(2, 1), slot(), slot()], par: 4,
@@ -92,7 +92,7 @@ export const world02Levels: LevelDef[] = [
   // 11 動物派對：依序跟獅子、小象、小鹿說話，用最少的方塊
   {
     id: 11, rows: 4, cols: 5,
-    grid: ['.#.#.', '..L..', 'S.FE.', '..D..'],
+    grid: ['##.##', '..L.~','S.FE.', '..D..'],
     startDir: 1, allowed: ['forward', 'left', 'right', 'talk'],
     talkOptions: ['lion', 'elephant', 'deer'], talks: ['lion', 'elephant', 'deer'],
     layout: [repChoose(4, 1), ...slots(8)], par: 7,
@@ -100,7 +100,7 @@ export const world02Levels: LevelDef[] = [
   // 12 歡樂派對：收集香蕉，跟小鳥、猴子說話，走到派對大門
   {
     id: 12, rows: 5, cols: 5,
-    grid: ['#.#..', '...MF', '.#.#.', '...B.', 'S.G.G'],
+    grid: ['~##.L', '~..MF', '.#.#.', '...B.', 'S.G.G'],
     startDir: 1, allowed: ['forward', 'left', 'right', 'talk'],
     talkOptions: ['bird', 'monkey', 'lion'], talks: ['bird', 'monkey'],
     layout: [repChoose(2, 1), ...slots(5), repChoose(2, 1), ...slots(3)], par: 9,

@@ -7,9 +7,9 @@ import { OutlinedStar } from './outlined-star';
 
 // 以「地圖圖片像素」為單位的設計尺寸，實際大小乘上縮放比例 u。
 export const NODE_BOX = { left: 75, right: 75, top: 150, bottom: 50 }; // 點擊範圍（以圓心為基準）
-const DISC = 84; // 圓形底座直徑
-const LIP = 8; // 底座下方的厚度（立體感）
-const STAR = 40; // 星星大小
+const DISC = 74; // 圓形底座直徑
+const LIP = 10; // 底座下方的厚度（立體感）
+const STAR = 38; // 星星大小
 const STAR_OFFSETS: [number, number][] = [
   [-40, -102],
   [0, -112],

@@ -26,14 +26,14 @@ import { GearButton } from './gear-button';
 import { LevelNode } from './level-node';
 import { StarProgress } from './star-progress';
 
-const EDGE_MARGIN = 20; // 設定、返回按鈕距離螢幕邊緣至少 20dp
+const EDGE_MARGIN = 10; // 設定、返回按鈕距離螢幕邊緣至少 20dp
 const STRETCH_LIMIT = 1.15; // 螢幕與地圖比例相差不超過 15% 時，拉伸填滿；超過則完整縮放並以模糊背景補滿
 const NOTICE_MS = 1500;
 
 // 角色（以地圖圖片像素為單位，實際大小乘上縮放比例）
 const CHAR_HEIGHT = 120; // 角色高度
-const CHAR_FOOT = 14; // 腳底在關卡圓心下方多少，讓角色站在關卡上
-const SPEED = 240; // 移動速度（dp / 秒）
+const CHAR_FOOT = 30; // 腳底在關卡圓心下方多少，讓角色站在關卡上
+const SPEED = 380; // 移動速度（dp / 秒）
 const ENTER_DELAY_MS = 2000; // 角色抵達被點選的關卡後，等待多久才進入關卡
 
 export function ZoneMapScreen({ worldId }: { worldId: string }) {

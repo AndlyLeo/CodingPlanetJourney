@@ -15,8 +15,13 @@ type Props = {
 
 // 訂單條：顯示在棋盤上方。每一份料理是「（料理台號碼）+ 食材」，送出後會打勾。
 export function OrderStrip({ serves, done, height, width, showStation }: Props) {
-  const icon = Math.round(height * 0.6);
-  const font = Math.max(11, Math.round(height * 0.3));
+    // 項目很多（4 份以上）時，字和圖示稍微縮小，才放得進一整條
+  const dense = serves.length >= 4;
+  const itemH = height - 10; // 項目和外框之間上下只留約 3px，框內的上下邊界不要太大
+  const icon = Math.round(itemH * (dense ? 0.7 : 0.78));
+  const font = Math.max(13, Math.round(height * (dense ? 0.38 : 0.44)));
+
+
   return (
     <View
       style={{
@@ -25,7 +30,7 @@ export function OrderStrip({ serves, done, height, width, showStation }: Props) 
         flexDirection: 'row',
         alignItems: 'center',
         gap: 6,
-        paddingHorizontal: 8,
+        paddingHorizontal: 6,
         borderRadius: height * 0.3,
         backgroundColor: 'rgba(255,255,255,0.78)',
         borderWidth: 2,
@@ -47,7 +52,7 @@ export function OrderStrip({ serves, done, height, width, showStation }: Props) 
                 alignItems: 'center',
                 gap: 2,
                 paddingHorizontal: 4,
-                height: height * 0.78,
+                height: itemH,
                 borderRadius: height * 0.24,
                 backgroundColor: finished ? 'rgba(76,195,90,0.28)' : '#FFFFFF',
                 borderWidth: current ? 3 : 2,

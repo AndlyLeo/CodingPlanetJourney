@@ -18,7 +18,7 @@ import { loadUnlockedWorldCount } from '../storage/progress-storage';
 import { candy } from '../theme/candy';
 
 // 三層結構：背景層（純背景）→ 標題 logo 層（透明 PNG）→ 按鈕層（程式繪製，文字來自語系檔）
-const background = require('../../assets/images/home/welcome-bg-clean.png');
+const background = require('../../assets/images/home/welcome-bg-clean.jpg');
 const titleLogo = require('../../assets/images/home/title-logo.png');
 
 const bgSize = Image.resolveAssetSource(background);
